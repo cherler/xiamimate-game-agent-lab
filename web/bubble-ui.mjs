@@ -2,6 +2,7 @@ import { BUBBLE_LEVELS, LAUNCH, MAX_ANGLE, createBubble, parseBubbleChallenge, s
 import { localGameStorage as storage } from './storage.mjs';
 import { challengeURL, shareChallenge } from './share-challenge.mjs';
 import { bubbleViewport, flightAt, paintBubble } from './bubble-paint.mjs';
+import { BUBBLE_CHAPTERS, bubbleChapterIndex } from '../src/bubble-levels.mjs';
 
 const root=()=>document.getElementById('bubble-root');
 const el=id=>root()?.querySelector('#bubble-'+id);
@@ -19,7 +20,8 @@ function remember(){
   if(!challenge)write('bubble1-run',{level:game.level,seed:game.seed,angles});
 }
 function replaySaved(record){
-  if(!record||!Array.isArray(record.angles)||record.angles.length>18||record.angles.some(n=>!Number.isFinite(n)||Math.abs(n)>MAX_ANGLE))return false;
+  if(!record||!BUBBLE_LEVELS[record.level-1]||!Array.isArray(record.angles)||
+     record.angles.length>BUBBLE_LEVELS[record.level-1].limit||record.angles.some(n=>!Number.isFinite(n)||Math.abs(n)>MAX_ANGLE))return false;
   try{
     game=createBubble(record.level,record.seed);angles=[];
     for(const a of record.angles){if(game.phase!=='play')break;shootBubble(game,a);angles.push(a);}
@@ -39,7 +41,8 @@ function layout() {
     <div class="bubble-next" aria-label="下一颗"><span>下一颗</span><b id="bubble-next"></b></div>
     <div class="bubble-result" role="region" aria-label="本关结果" hidden><div class="bubble-result-card"><small id="bubble-result-caption"></small><h2 id="bubble-result-title"></h2><p id="bubble-result-score"></p><div class="bubble-result-actions"></div></div></div></div>
     <footer class="bubble-footer"><span id="bubble-status" aria-live="polite"></span><button id="bubble-again" aria-label="本关重试">↻ 重试</button></footer></div>
-    <aside class="bubble-settings"><label>关卡 <select id="bubble-picker">${BUBBLE_LEVELS.map((l,i)=>`<option value="${i+1}">${i+1} · ${l.name}</option>`).join('')}</select></label><button id="bubble-invite">邀请同题挑战</button></aside>`;
+    <aside class="bubble-settings"><label>关卡 <select id="bubble-picker">${BUBBLE_CHAPTERS.map(ch=>
+      `<optgroup label="${ch.name}">${ch.levels.map((l,i)=>`<option value="${ch.first+i}">${ch.first+i} · ${l.name}</option>`).join('')}</optgroup>`).join('')}</select></label><button id="bubble-invite">邀请同题挑战</button></aside>`;
   el('picker').value=String(game.level);
   el('picker').onchange=e=>{challenge=null;begin(Number(e.target.value),0);clearSharedHash();layout();};
   el('again').onclick=()=>{begin(game.level,game.seed);layout();el('board').focus({preventScroll:true});};
@@ -49,7 +52,7 @@ function layout() {
   hud();if(game.phase!=='play')showResult();dirty=true;
 }
 function hud() {
-  el('chapter').textContent=(challenge?'同题挑战':'第 '+game.level+' 关')+(challenge?' · '+game.level:'');
+  el('chapter').textContent=(challenge?'同题挑战':BUBBLE_CHAPTERS[bubbleChapterIndex(game.level)].name)+' · 第 '+game.level+' 关';
   el('title').textContent=BUBBLE_LEVELS[game.level-1].name;
   el('left').textContent=game.limit-game.shots;
   const next=el('next'), color=nextBubble(game,1);

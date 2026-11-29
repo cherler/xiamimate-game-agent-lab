@@ -2,14 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { noise } from '../src/common.mjs';
 import { BUBBLE_LEVELS, createBubble, shootBubble, traceBubble, bubblesOnBoard, parseBubbleChallenge } from '../src/bubble.mjs';
+import { BUBBLE_CHAPTERS } from '../src/bubble-levels.mjs';
+import { bubbleSolutions as solutions } from './fixtures/bubble-solutions.mjs';
 
 const toAngle = degrees => degrees * Math.PI / 180;
-// These are reachable shots from the launcher, including banks off both rails.
-const solutions = [
-  [0], [-4,-64], [-64,-64,-62,-64], [-52,-22,-64,-48], [-56,-50,-52,-56],
-  [-64,-58,-64,-52], [-64,-62,-22,-64,-50,-62], [-64,-22,-60,-58,-54,-64],
-  [-62,-64,-64,-56,-64,-62], [-64,-46,-28,-62,-42,-42,-64,-64,-62,-62]
-];
+test('the sixty campaign boards are distinct and the six chapters map to stable level numbers',()=>{
+  assert.equal(BUBBLE_LEVELS.length,60);
+  assert.equal(new Set(BUBBLE_LEVELS.map(l=>l.name)).size,60);
+  assert.equal(new Set(BUBBLE_LEVELS.map(l=>l.rows.join('/'))).size,60);
+  BUBBLE_CHAPTERS.forEach((ch,i)=>{
+    assert.equal(ch.first,i*10+1);
+    assert.equal(ch.levels.length,10);
+    for(const [j,l] of ch.levels.entries()){
+      assert.equal(BUBBLE_LEVELS[ch.first+j-1],l);
+      l.rows.forEach((row,r)=>{assert.equal(row.length,9-r%2);assert.match(row,/^[.1-4]+$/);});
+      assert.match(l.balls,/^[1-4]+$/);
+    }
+  });
+});
 
 test('each harbor puzzle can be cleared within its shot allowance, including mirrored challenges',()=>{
   assert.equal(solutions.length,BUBBLE_LEVELS.length);
@@ -54,7 +64,8 @@ test('challenge accepts bounded unsigned seeds and possible shared scores',()=>{
   const parse=s=>parseBubbleChallenge(new URLSearchParams(s));
   assert.deepEqual(parse('level=2&seed=4294967295&shots=2'),{level:2,seed:4294967295,shots:2});
   assert.equal(parse('level=1&seed=-10'),null);
-  assert.equal(parse('level=11&seed=0'),null);
+  assert.equal(parse('level=61&seed=0'),null);
+  assert.equal(parse('level=60&seed=0').level,60);
   assert.equal(parse('level=1&seed=4294967296'),null);
   assert.equal(parse('level=1&seed=0&shots=17').shots,null);
 });

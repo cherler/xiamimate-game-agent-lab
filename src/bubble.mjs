@@ -1,4 +1,6 @@
 import { clamp, noise } from './common.mjs';
+import { BUBBLE_LEVELS } from './bubble-levels.mjs';
+export { BUBBLE_LEVELS } from './bubble-levels.mjs';
 
 export const BUBBLE_WIDTH = 9;
 export const BUBBLE_HEIGHT = 14;
@@ -8,19 +10,6 @@ const ROW_STEP = Math.sqrt(3) / 2;
 const LAST_ROW = 13;
 
 // Rows use staggered sockets; every other row has one fewer socket.
-export const BUBBLE_LEVELS = [
-  { name: '珊瑚铃', rows: ['...11....','..2.....','.233.....'], balls: '112', limit: 4 },
-  { name: '双生贝', rows: ['.11...22.','.3....3.','.33..33..'], balls: '1212', limit: 6 },
-  { name: '拱桥', rows: ['.11...33.','..2222..','...44....'], balls: '4213', limit: 9 },
-  { name: '燕尾帆', rows: ['11..33.22','.4..3.4.','..44..44.','..2...1.'], balls: '41324', limit: 11 },
-  { name: '风铃巷', rows: ['.11.22.33','.4..4.4.','.44.4.44.','....2...'], balls: '43214', limit: 12 },
-  { name: '月牙湾', rows: ['11.....22','.13..32.','..33.33..','...44...','....4....'], balls: '43123', limit: 11 },
-  { name: '潮汐结', rows: ['11..22.33','.4.1.4.3','..441144.','...32...','...332...'], balls: '3214321', limit: 15 },
-  { name: '四盏灯', rows: ['11.22.331','14.2.3.1','.44.33.11','..12.24.','..112244.'], balls: '21431243', limit: 16 },
-  { name: '礁石门', rows: ['122.33.44','11.223.4','.13.32.44','.311.24.','..33.22..'], balls: '23143214', limit: 17 },
-  { name: '灯塔之顶', rows: ['112233441','14.2.3.1','.44.31.11','..12214.','..11.344.','...33...'], balls: '31423124', limit: 18 }
-];
-
 export const cellPoint = (row, col) => ({ x: .5 + col + (row % 2) / 2, y: .5 + row * ROW_STEP });
 const rowSize = row => BUBBLE_WIDTH - row % 2;
 const valid = (row, col) => row >= 0 && row <= LAST_ROW && col >= 0 && col < rowSize(row);
@@ -59,7 +48,7 @@ export function traceBubble(game, angle) {
   let vx = Math.sin(angle);
   const vy = -Math.cos(angle), cells = bubblesOnBoard(game), path = [{ ...LAUNCH }];
   while (true) {
-    const from = path.at(-1);
+    const from = path[path.length-1];
     const wall = Math.abs(vx) < .00001 ? Infinity : ((vx > 0 ? BUBBLE_WIDTH - .5 : .5) - from.x) / vx;
     let hit = null, distance = (.5 - from.y) / vy;
     for (const cell of cells) {

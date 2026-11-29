@@ -45,8 +45,43 @@ export function createInk({seed=41003,map='dock',difficulty='normal'}={}, versio
  if (version === 2) enableInkJets(s);
  return s;
 }
+// Visual-only ownership history stays outside saves, replay hashes and rules.
+const recentReclaims = new WeakMap();
+export const RECLAIM_TICKS = 12;
+export function recentInkReclaims(state, playerId) {
+ let tracked = recentReclaims.get(state);
+ if (!tracked) recentReclaims.set(state, tracked = new Map());
+ let cells = tracked.get(playerId);
+ if (!cells) tracked.set(playerId, cells = new Map());
+ for (const [index,tick] of cells) {
+  if (state.tick-tick >= RECLAIM_TICKS) cells.delete(index);
+ }
+ return Array.from(cells.keys());
+}
+
 // Only reachable floor counts. Covering opposing ink subtracts from their score.
-export function paintInk(s,x,y,r,team,owner=null){let changed=0;for(let cy=Math.max(0,Math.floor((y-r)/R.cell));cy<=Math.min(ROWS-1,Math.floor((y+r)/R.cell));cy++)for(let cx=Math.max(0,Math.floor((x-r)/R.cell));cx<=Math.min(COLS-1,Math.floor((x+r)/R.cell));cx++){const px=(cx+.5)*R.cell,py=(cy+.5)*R.cell,i=cy*COLS+cx,v=s.paint[i];if(v<0||v===team+1||Math.hypot(px-x,py-y)>r||!inkLine(s,{x,y},{x:px,y:py}))continue;if(v)s.scores[v-1]--;s.paint[i]=team+1;s.scores[team]++;changed++;}if(changed){s.paintVersion++;if(owner)s.players[owner.id].painted+=changed;}return changed;}
+export function paintInk(s,x,y,r,team,owner=null) {
+ let changed=0;
+ const tracked=recentReclaims.get(s);
+ for(let cy=Math.max(0,Math.floor((y-r)/R.cell)); cy<=Math.min(ROWS-1,Math.floor((y+r)/R.cell)); cy++){
+  for(let cx=Math.max(0,Math.floor((x-r)/R.cell)); cx<=Math.min(COLS-1,Math.floor((x+r)/R.cell)); cx++){
+   const px=(cx+.5)*R.cell, py=(cy+.5)*R.cell, index=cy*COLS+cx, old=s.paint[index];
+   if(old<0 || old===team+1 || Math.hypot(px-x,py-y)>r || !inkLine(s,{x,y},{x:px,y:py}))continue;
+   if(old){
+    s.scores[old-1]--;
+    if(tracked) {
+     for(const cells of tracked.values()) cells.delete(index);
+     tracked.get(owner?.id)?.set(index,s.tick);
+    }
+   }
+   s.paint[index]=team+1;
+   s.scores[team]++;
+   changed++;
+  }
+ }
+ if(changed){s.paintVersion++;if(owner)s.players[owner.id].painted+=changed;}
+ return changed;
+}
 function event(s,type,x,y,team,extra={}){s.events.push({id:++s.sequence,tick:s.tick,type,x,y,team,...extra});}
 function hurt(s,p,amount,source){if(p.respawn||p.shield>0)return;p.hp-=amount;p.lastHurt=s.tick;if (s.version === 1 || (s.tick + p.id) % 5 === 0) event(s,'hit',p.x,p.y,source.team,s.version === 1 ? {target:p.id} : {target:p.id,by:source.id});if(p.hp>0)return;p.hp=0;p.respawn=R.respawn;p.deaths++;p.swimming=false;source.kills++;paintInk(s,p.x,p.y,40,source.team,source);event(s,'splat',p.x,p.y,source.team,{target:p.id,by:source.id});}
 export function normalizeInkInput(a={}){const n=v=>Number.isFinite(v)?v:0;let x=clamp(n(a.x),-1,1),y=clamp(n(a.y),-1,1),len=Math.hypot(x,y);if(len>1){x/=len;y/=len;}return {x:Math.round(x*1000)/1000,y:Math.round(y*1000)/1000,angle:Math.round((n(a.angle)%(Math.PI*2))*10000)/10000,fire:!!a.fire,dive:!!a.dive};}

@@ -1,6 +1,6 @@
 import {initSnake,stepSnake,snakeMoves} from './snake.mjs';
 import {initPong,stepPong,PONG_SKILLS} from './pong.mjs';
-import {createInk,stepInk,normalizeInkInput,INK_MAPS} from './ink.mjs';
+import {createInk,stepInk,normalizeInkInput,INK_MAPS,recentInkReclaims} from './ink.mjs';
 
 export function createFriendAction(game,options={}) {
  const seed=crypto.getRandomValues(new Uint32Array(1))[0];
@@ -55,5 +55,8 @@ export function stepFriendAction(room) {
 }
 
 export function friendActionView(room) {
- return {game:room.game,state:room.state,epoch:room.epoch,phase:room.phase,ready:room.ready,countdown:room.countdown,pace:room.pace,inputSeq:room.inputSeq};
+ const feedback=room.game==='ink'
+  ? {reclaims:[recentInkReclaims(room.state,0),recentInkReclaims(room.state,4)]}
+  : {};
+ return {...feedback,game:room.game,state:room.state,epoch:room.epoch,phase:room.phase,ready:room.ready,countdown:room.countdown,pace:room.pace,inputSeq:room.inputSeq};
 }

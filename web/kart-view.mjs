@@ -1,9 +1,17 @@
 import {TRACKS,SEGMENT,curveAt,DRIFT_READY} from '../src/kart.mjs';
-export function driftFeedback(state){
+const entryGates = Object.fromEntries(Object.entries(TRACKS).map(([id,track]) =>
+ [id,track.segments.findIndex(segment => Math.abs(segment.curve) > .25)]));
+
+export function driftFeedback(state,previous=null){
  const c=state.cars[0],curve=curveAt(TRACKS[state.track],c.z),onRoad=Math.abs(c.x)<=1;
  if(c.mini>0)return {stage:'boost',label:'小喷！',progress:1};
  if(c.drifting&&c.drift>=DRIFT_READY&&onRoad)return {stage:'ready',label:'松开小喷',progress:1};
- if(c.drifting)return {stage:'charging',label:!onRoad?'回到路面':Math.abs(curve)<=.25?'弯道集气':Math.sign(curve)!==Math.sign(c.slip)?'顺弯转向':'集气',progress:Math.min(1,c.drift/DRIFT_READY)};
+ if(c.drifting){
+  const progress=Math.min(1,c.drift/DRIFT_READY);
+  const charging=previous ? c.drift>previous.cars[0].drift : onRoad&&Math.abs(curve)>.25&&Math.sign(curve)===Math.sign(c.slip);
+  if(charging)return {stage:'charging',label:'集气',progress};
+  return {stage:'sliding',label:onRoad?'侧滑':'回到路面',progress};
+ }
  return {stage:'idle',label:c.speed<=95?'加速入弯':'转向 + 漂移',progress:0};
 }
 const colors=['#f4b953','#ee846f','#85bdd9','#90c9aa'];
@@ -50,7 +58,7 @@ export function kartSprite(c,x,y,size,color,turn=0,boost=false,time=0){
  c.fillStyle=color;c.fillRect(-40,-18,80,7);c.fillStyle='#fff4cf';c.fillRect(-32,-17,13,4);c.fillRect(19,-17,13,4);
  c.restore();
 }
-export function drawKart(canvas,state,{idle=false,reduced=false}={}){
+export function drawKart(canvas,state,{idle=false,reduced=false,drift=driftFeedback(state)}={}){
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,player=state.cars[0],track=TRACKS[state.track],ridge=state.track==='ridge',horizon=h*.29;
  c.fillStyle=ridge?'#d7e2f8':'#b9e3ef';c.fillRect(0,0,w,h);
  c.fillStyle='#fff8cf';c.beginPath();c.arc(w*.78,h*.14,h*.065,0,7);c.fill();
@@ -69,6 +77,16 @@ export function drawKart(canvas,state,{idle=false,reduced=false}={}){
    const dir=Math.sign(a.curve),cx=a.x,cy=(a.y+b.y)/2,sz=Math.min(a.width*.17,34),depth=Math.max(3,(a.y-b.y)*.45);
    c.save();c.strokeStyle=player.drifts?'#f5dfab88':'#ffe6a9';c.lineWidth=Math.max(2,sz*.16);c.lineCap='round';c.beginPath();c.moveTo(cx-dir*sz,cy-depth);c.lineTo(cx+dir*sz,cy);c.lineTo(cx-dir*sz,cy+depth);c.stroke();c.restore();
   }
+  if(a.index===entryGates[state.track]&&player.z<track.length&&n<24){
+   const left=a.x-a.width*.9,right=a.x+a.width*.9;
+   c.fillStyle='#ffd66b';c.fillRect(left,a.y,right-left,Math.max(2,(a.y-b.y)*.22));
+   if(n>0&&n<13){
+    const labelSize=Math.max(12,Math.min(22,a.width*.23));
+    c.save();c.font='bold '+labelSize+'px system-ui';c.textAlign='center';
+    c.fillStyle='#183d46';c.fillRect(a.x-labelSize*1.25,a.y-labelSize*1.35,labelSize*2.5,labelSize*1.25);
+    c.fillStyle='#ffe598';c.fillText('起漂',a.x,a.y-labelSize*.4);c.restore();
+   }
+  }
   if(a.index<2){for(let k=0;k<10;k++)polygon(c,(a.index+k)%2?'#264355':'#f8f8e7',[[a.x-a.width+k*a.width*.2,a.y],[a.x-a.width+(k+1)*a.width*.2,a.y],[b.x-b.width+(k+1)*b.width*.2,b.y],[b.x-b.width+k*b.width*.2,b.y]]);}
   if(a.index%11===0&&a.y<h+100){const side=a.index%22?1:-1,x=a.x+side*a.width*1.6,size=a.scale*12;c.fillStyle='#788c79';c.fillRect(x-size*.09,a.y-size*.7,size*.18,size*.7);polygon(c,ridge?'#638c84':'#6aa394',[[x-size*.65,a.y-size*.5],[x,a.y-size*1.8],[x+size*.65,a.y-size*.5]]);}
  }
@@ -80,7 +98,10 @@ export function drawKart(canvas,state,{idle=false,reduced=false}={}){
  }
  const kartSize=Math.min(w*.2,h*.3,150),px=w*.5+player.slip*w*.025,py=h*.89;
  if(player.drifting){c.save();c.strokeStyle='#26394388';c.lineWidth=kartSize*.06;for(const side of [-1,1]){c.beginPath();c.moveTo(px+side*kartSize*.3,py-5);c.lineTo(px+side*kartSize*.3-player.slip*kartSize*.3,py+kartSize*.35);c.stroke();}c.restore();}
- if(player.drifting&&!reduced){for(let i=0;i<8;i++){const t=(state.time*4+i*.17)%1;c.fillStyle=player.drift>=DRIFT_READY?(i%2?'#b2fff1':'#ffffff'):(i%2?'#ffd681':'#ff9f76');c.fillRect(px+Math.sign(player.slip)*(kartSize*.4+t*kartSize*.3),py-8+t*kartSize*.17,4*(1-t)+1,4*(1-t)+1);}}
+ if(drift.stage==='ready'){
+  c.fillStyle='#c3fff1';for(const side of [-1,1])c.fillRect(px+side*kartSize*.37-kartSize*.055,py+3,kartSize*.11,4);
+ }
+ if((drift.stage==='charging'||drift.stage==='ready')&&!reduced){for(let i=0;i<8;i++){const t=(state.time*4+i*.17)%1;c.fillStyle=drift.stage==='ready'?(i%2?'#b2fff1':'#ffffff'):(i%2?'#ffd681':'#ff9f76');c.fillRect(px+Math.sign(player.slip)*(kartSize*.4+t*kartSize*.3),py-8+t*kartSize*.17,4*(1-t)+1,4*(1-t)+1);}}
  kartSprite(c,px,py,kartSize,colors[0],player.slip,player.boost>0||player.mini>0,state.time);
  if((player.boost>0||player.mini>0)&&!reduced){c.strokeStyle='#edfaff70';c.lineWidth=2;for(let i=0;i<12;i++){const a=i/12*Math.PI*2;c.beginPath();c.moveTo(w/2+Math.cos(a)*w*.38,h/2+Math.sin(a)*h*.38);c.lineTo(w/2+Math.cos(a)*w*.6,h/2+Math.sin(a)*h*.6);c.stroke();}}
  if(!idle){const next=curveAt(track,player.z+220);if(Math.abs(next)>.35){c.save();c.translate(w/2,h*.14);c.fillStyle='#f9f8e9';c.fillRect(-34,-24,68,48);c.font='bold 34px system-ui';c.textAlign='center';c.fillStyle='#31566a';c.fillText(next>0?'↱':'↰',0,13);c.restore();}}

@@ -1,3 +1,4 @@
+import {playMatchCue} from './match-audio.mjs';
 import {initArenaAudio,readAudioPreferences} from './arena-audio.mjs';
 import {initGameScreen} from './game-screen.mjs';
 import {localGameStorage as localStorage,sessionGameStorage as sessionStorage} from './storage.mjs';
@@ -8,7 +9,7 @@ import { motor, HEIGHT, DIFFICULTIES, PONG_SKILLS } from '../src/pong.mjs';
 import {createPongOpponent,pongOpponentAction} from '../src/pong-opponent.mjs';
 import { openWindow } from '../src/decisions.mjs';
 import { draw, geometry } from './board.mjs';
-import {PONG_VIEWS,pongAxis,pongTarget,foodEvents} from './arcade-view.mjs';
+import {PONG_VIEWS,pongAxis,pongTarget,foodEvents,PONG_SKILL_KEYS,arcadeSounds} from './arcade-view.mjs';
 import { openStrategy,closeStrategy,watchStrategy,updateStrategyProviders,strategyMusicActive,startCardFriend,closeCardFriend } from './strategy-ui.mjs';
 import {initFriendUI,setFriendRoom,setFriendStatus} from './friend-ui.mjs';
 import {startActionFriend,closeActionFriend,actionFriendActive,actionFriendMusicActive} from './peer-action.mjs';
@@ -53,7 +54,10 @@ function beep(freq=480){
   osc.type='sine';osc.frequency.value=freq;vol.gain.setValueAtTime(.048,start);
   vol.gain.exponentialRampToValueAtTime(.001,start+.075);osc.connect(vol);vol.connect(effectsBus||audio.destination);osc.onended=()=>{osc.disconnect();vol.disconnect();};osc.start(start);osc.stop(start+.08);
 }
-window.addEventListener('glimmer-effect',e=>{if(e.detail.startsWith('runner-')){if(sound&&audio)(runnerAudio??=createRunnerAudio(audio,effectsBus)).cue(e.detail);return;}if(e.detail==='blast'){if(sound&&audio){const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();o.type='triangle';o.frequency.setValueAtTime(145,t);o.frequency.exponentialRampToValueAtTime(38,t+.16);g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g);g.connect(effectsBus);o.start(t);o.stop(t+.21);o.onended=()=>{o.disconnect();g.disconnect();};}return;}const frequencies={'ink-shot':260,'ink-splat':750,'rhythm-hit':650,'rhythm-hold':880,'rhythm-break':160,coin:820,cast:520,power:430,damage:170,heal:660,shield:780,block:260,freeze:880,buff:590,draw:360,silence:240,shot:125,rescue:720,infection:145,gate:320,victory:850};beep(frequencies[e.detail]||440);if(['heal','buff','cast','victory','rescue'].includes(e.detail))setTimeout(()=>beep((frequencies[e.detail]||440)*1.25),65);});
+window.addEventListener('glimmer-effect',e=>{
+ if(!sound || !audio || typeof e.detail!=='string') return;
+ if(playMatchCue(audio,effectsBus,e.detail)) return;
+ if(e.detail.startsWith('runner-')){if(sound&&audio)(runnerAudio??=createRunnerAudio(audio,effectsBus)).cue(e.detail);return;}if(e.detail==='blast'){if(sound&&audio){const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();o.type='triangle';o.frequency.setValueAtTime(145,t);o.frequency.exponentialRampToValueAtTime(38,t+.16);g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g);g.connect(effectsBus);o.start(t);o.stop(t+.21);o.onended=()=>{o.disconnect();g.disconnect();};}return;}const frequencies={'ink-shot':260,'ink-splat':750,'rhythm-hit':650,'rhythm-hold':880,'rhythm-break':160,coin:820,cast:520,power:430,damage:170,heal:660,shield:780,block:260,freeze:880,buff:590,draw:360,silence:240,shot:125,rescue:720,infection:145,gate:320,victory:850};beep(frequencies[e.detail]||440);if(['heal','buff','cast','victory','rescue'].includes(e.detail))setTimeout(()=>beep((frequencies[e.detail]||440)*1.25),65);});
 let inkFlowSound, inkFlowMode='off';
 function syncInkFlow(){
  if(audio && effectsBus && (inkFlowMode !== 'off' || inkFlowSound)){
@@ -161,6 +165,7 @@ function refresh(force=false){
   $('timer').textContent=String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0');
   $('status').textContent=({ready:'待开局',paused:'已暂停',finished:'已结束',replay:'回放中','replay-paused':'回放暂停','replay-ended':'回放结束'})[mode]||
      '对局中';
+  $('arcade').dataset.phase=mode;
   $('start').textContent=({ready:'开始',playing:'暂停',paused:'继续',finished:'再来一局',replay:'暂停回放','replay-paused':'继续回放','replay-ended':'开始'})[mode];
   $('restart').hidden=mode==='ready';$('seed').disabled=$('new-seed').disabled=$('opponent').disabled=mode!=='ready'&&!finished;
   $('restart').textContent=game==='pong'&&!(s.version>=3)?'技巧版 · 新开局':'重开';
@@ -219,8 +224,7 @@ function start(){
 }
 function after(action,now){
   const old=snapshot(),s=advance(match,action);lastPaint=old;movedAt=now;ate(old,s,now);
-  if(s.score[0]!==old.score[0]||s.score[1]!==old.score[1])beep(600);
-  else if(game==='pong'&&s.hits!==old.hits)beep(320);
+  for(const cue of arcadeSounds(old,s))window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:cue}));
   if(s.winner!==null){mode='finished';cancelDecision();saveCurrent();refresh(true);}
   return s;
 }
@@ -269,9 +273,9 @@ function frame(now){
 }
 function watch(record){humanTrace=[];shotTrace=[];
   if(['ink-1','ink-2'].includes(record?.format)){navigate('ink',true,true);watchInk(record);return;}closeInk();$('ink').hidden=true;
-  if(['kart-1','kart-2','kart-3','dance-1','rhythm-1','rhythm-2','runner-1','runner-2','runner-3'].includes(record?.format)){
-    const play={'kart-1':watchKart,'kart-2':watchKart,'kart-3':watchKart,'dance-1':watchClassicDance,'rhythm-1':watchDance,'rhythm-2':watchDance,'runner-1':watchRunner,'runner-2':watchRunner,'runner-3':watchRunner}[record.format];play(record);
-    if(!['kart-1','kart-2','kart-3'].includes(record.format))closeKart();if(record.format!=='dance-1')closeClassicDance();if(!['rhythm-1','rhythm-2'].includes(record.format))closeDance();if(!['runner-1','runner-2','runner-3'].includes(record.format))closeRunner();document.body.classList.add('motion-mode');
+  if(['kart-1','kart-2','kart-3','dance-1','rhythm-1','rhythm-2','runner-1','runner-2','runner-3','runner-4'].includes(record?.format)){
+    const play={'kart-1':watchKart,'kart-2':watchKart,'kart-3':watchKart,'dance-1':watchClassicDance,'rhythm-1':watchDance,'rhythm-2':watchDance,'runner-1':watchRunner,'runner-2':watchRunner,'runner-3':watchRunner,'runner-4':watchRunner}[record.format];play(record);
+    if(!['kart-1','kart-2','kart-3'].includes(record.format))closeKart();if(record.format!=='dance-1')closeClassicDance();if(!['rhythm-1','rhythm-2'].includes(record.format))closeDance();if(!['runner-1','runner-2','runner-3','runner-4'].includes(record.format))closeRunner();document.body.classList.add('motion-mode');
     stashArcade();cancelDecision();mode='paused';closeChess();closeStrategy();closeRescue();
     $('arcade').hidden=true;$('strategy').hidden=true;$('rescue').hidden=true;$('kart').hidden=record.game!=='kart';$('dance').hidden=record.game!=='dance';$('runner').hidden=record.game!=='runner';
     document.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.game===record.game)));window.history.replaceState(null,'','#'+record.game);return;
@@ -353,7 +357,7 @@ $('upload').onchange=async e=>{
 const keys={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};
 window.addEventListener('keydown',e=>{
   if(!playing()||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
-  const skill=game==='pong'?({ShiftLeft:'dash',ShiftRight:'dash',KeyJ:'power',KeyK:'spin'})[e.code]:null;
+  const skill=game==='pong'?PONG_SKILL_KEYS[e.code]:null;
   if(skill){e.preventDefault();if(!e.repeat)queuePongSkill(skill);return;}
   if(keys[e.key]){e.preventDefault();control(keys[e.key]);if(game==='pong')keyY=pongAxis(pongView,keys[e.key]);}
 });

@@ -1,8 +1,9 @@
 import {openPeerRoom} from './peer-room.mjs';
 import {createFriendAction,friendActionView,acceptFriendInput,readyFriendAction,pauseFriendAction,stepFriendAction} from '../src/friend-action.mjs';
 import {draw,geometry} from './board.mjs';
+import {createInkMatchFeedback} from './ink-match-feedback.mjs';
 import {createInkRenderer,inkWorldPoint,inkScreenVector} from './ink-board.mjs';
-import {pongTarget,pongAxis,PONG_VIEWS} from './arcade-view.mjs';
+import {pongTarget,pongAxis,PONG_VIEWS,PONG_SKILL_KEYS,foodEvents,arcadeSounds} from './arcade-view.mjs';
 import {screenFraction,screenDelta,rotatedScreen} from './screen-coordinates.mjs';
 import {sessionGameStorage as storage} from './storage.mjs';
 
@@ -25,6 +26,7 @@ export async function startActionFriend(game,code) {
  if(host.state?.game!==game)host=createFriendAction(game,options);
  if(host.phase!=='finished')pauseFriendAction(host);
  const current={game,code,key,identity,controller,host,guestToken:prior?.guestToken||null,peer:null,view:null,previous:null,received:0,connected:false,seq:0,keys:new Set(),direction:null,target:300,skill:null,move:{x:0,y:0},aim:null,aimPoint:null,dive:false,touchAim:false,frame:0,timer:null,last:performance.now(),acc:0,sent:0,persisted:0};
+ current.foodBursts=[];current.headTrace=[];
  session=current;
  function persist(){
   if(!current.peer)return;
@@ -32,7 +34,21 @@ export async function startActionFriend(game,code) {
  }
  function show(next){
   if(session!==current)return;
-  current.previous=current.view?.state;current.view=next;current.received=performance.now();
+  const sameMatch=current.view?.epoch===next.epoch;
+  const before=sameMatch?current.view?.state:null;
+  const now=performance.now(), after=next.state, actor=current.peer?.actor??0;
+  if(!sameMatch){current.foodBursts=[];current.headTrace=[];}
+  if(before && after.tick>before.tick && game!=='ink'){
+   for(const cue of arcadeSounds(before,after))emit(cue);
+   if(game==='snake'){
+    current.foodBursts.push(...foodEvents(before,after,now));
+    if(!current.headTrace.length)current.headTrace.push(before.bodies[actor][0]);
+    const head=after.bodies[actor][0];
+    if(current.headTrace.at(-1)!==head)current.headTrace.push(head);
+    current.headTrace=current.headTrace.slice(-7);
+   }
+  }
+  current.previous=before;current.view=next;current.received=now;
   current.seq=Math.max(current.seq,next.inputSeq?.[current.peer?.actor]||0);
  }
  function publish(){
@@ -139,6 +155,7 @@ function mount(c) {
  root.innerHTML=`<header class="friend-action-head"><strong>${names[c.game]}</strong><small>房间 ${c.code}</small><button id="friend-action-pause">暂停</button><button id="friend-action-exit">退出</button></header><div class="friend-action-field"><canvas id="friend-action-canvas" tabindex="0" aria-label="${names[c.game]}好友战场"></canvas><div class="friend-action-scores"><b id="friend-score-me"></b><span id="friend-action-clock"></span><b id="friend-score-them"></b></div>${c.game==='ink'?'<div class="friend-ink-pad" id="friend-move"><i></i><span>移动</span></div><div class="friend-ink-pad" id="friend-aim"><i></i><span>瞄准</span></div><button id="friend-dive">潜行</button>':''}<div class="friend-action-panel" id="friend-action-panel"><strong id="friend-action-title"></strong><span id="friend-action-subtitle"></span><button id="friend-action-ready" class="primary">准备</button></div></div><div class="friend-action-controls">${c.game==='ink'?'':c.game==='pong'?'<button data-friend-direction="left">◀</button><button data-friend-direction="up">▲</button><button data-friend-direction="down">▼</button><button data-friend-direction="right">▶</button><button data-friend-skill="dash">冲刺</button><button data-friend-skill="power">快球</button><button data-friend-skill="spin">旋球</button>':['left','up','down','right'].map((d,i)=>'<button data-friend-direction="'+d+'">'+['◀','▲','▼','▶'][i]+'</button>').join('')}</div>`;
  const $=id=>root.querySelector('#'+id);
  c.canvas=$('friend-action-canvas');
+ c.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  if(c.game==='pong'){
   const chosen=document.getElementById('pong-view')?.value||'bottom';
   c.pongView=c.peer.actor===0?chosen:({left:'right',right:'left',top:'bottom',bottom:'top'})[chosen];
@@ -148,7 +165,14 @@ function mount(c) {
   rotate.onclick=()=>{c.pongView=PONG_VIEWS[(PONG_VIEWS.indexOf(c.pongView)+1)%4];c.keys.clear();arrange();};
   arrange();
  }
- if(c.game==='ink')c.renderer=createInkRenderer(c.canvas,c.peer.actor*4);
+ if(c.game==='ink'){
+  c.renderer=createInkRenderer(c.canvas,c.peer.actor*4);
+  c.feedback=createInkMatchFeedback(c.peer.actor);
+  c.leadBadge=document.createElement('span');
+  c.leadBadge.className='friend-ink-lead';c.leadBadge.hidden=true;
+  c.leadBadge.setAttribute('role','status');
+  c.canvas.parentElement.append(c.leadBadge);
+ }
  $('friend-action-exit').onclick=()=>{closeActionFriend(true);window.dispatchEvent(new Event('glimmer-friend-leave'));};
  $('friend-action-pause').onclick=c.pause;
  $('friend-action-ready').onclick=async()=>{
@@ -211,10 +235,18 @@ function paint(c) {
  const {state:s,phase}=c.view,actor=c.peer.actor,now=performance.now();
  const progress=Math.min(1,(now-c.received)/50);
  if(c.game==='ink'){
-  c.renderer.draw(s,c.previous,progress,c.aim);
+  c.renderer.draw(s,c.previous,progress,c.aim,c.view.reclaims?.[actor]||[]);
+  const notice=c.feedback.update(s,phase==='playing'&&c.connected);
+  const badge=c.leadBadge;
+  if(badge.textContent!==notice){badge.textContent=notice;badge.hidden=!notice;}
   const next=phase==='playing'&&s.jets?.[actor*4]&&!s.players[actor*4].respawn?(s.players[actor*4].refilling?'thin':'wide'):'off';
   if(next!==c.flow){c.flow=next;window.dispatchEvent(new CustomEvent('glimmer-ink-flow',{detail:next}));}
- }else draw(c.canvas,s,{previous:c.previous,progress,view:c.pongView,now,player:actor});
+ }else{
+  c.foodBursts=c.foodBursts.filter(e=>now-e.at<800);
+  c.canvas.dataset.foodBursts=String(c.foodBursts.length);
+  draw(c.canvas,s,{previous:c.previous,progress,view:c.pongView,now,player:actor,
+    headTrace:c.headTrace,effects:c.foodBursts,reduced:c.reduced});
+ }
  const $=id=>document.getElementById(id);
  const scores=c.game==='ink'?s.scores.map(n=>(n/s.total*100).toFixed(1)+'%'):s.score;
  $('friend-score-me').textContent='你 '+scores[actor];
@@ -239,8 +271,7 @@ function paint(c) {
  if(me?.respawn&&phase==='playing')$('friend-action-clock').textContent='重生 '+Math.ceil(me.respawn/30);
  c.canvas.dataset.game=c.game;c.canvas.dataset.actor=actor;c.canvas.dataset.tick=s.tick;c.canvas.dataset.phase=phase;
  c.canvas.dataset.state=JSON.stringify(c.game==='ink'?{players:s.players.map(p=>({x:p.x,y:p.y})),scores:s.scores}:s);
- if(c.lastScore&&JSON.stringify(scores)!==c.lastScore&&c.game!=='ink')emit('coin');
- c.lastScore=JSON.stringify(scores);
+ if(c.game==='ink')$('friend-action-clock').classList.toggle('friend-clock-urgent',left<=30);
  c.frame=requestAnimationFrame(()=>paint(c));
 }
 
@@ -250,6 +281,7 @@ export function closeActionFriend(permanent=false) {
   pauseFriendAction(c.host);
   save(c.key,{token:c.identity,actor:0,guestToken:c.guestToken,host:c.host});
  }
+ c.feedback?.close();
  session=null;clearInterval(c.timer);cancelAnimationFrame(c.frame);c.peer?.close(permanent);c.controller.abort();
  if(permanent)try{storage.removeItem(c.key);}catch{}
  document.getElementById('friend-action')?.setAttribute('hidden','');
@@ -262,7 +294,7 @@ const keyNames={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Arr
 window.addEventListener('keydown',e=>{
  const c=session;if(!c||!c.canvas||e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,select,textarea,dialog'))return;
  if(keyNames[e.code]){e.preventDefault();c.keys.add(keyNames[e.code]);if(!e.repeat)c.direction=keyNames[e.code];}
- if(c.game==='pong'&&!e.repeat){const skill={ShiftLeft:'dash',Space:'power',KeyE:'spin'}[e.code];if(skill){e.preventDefault();c.skill=skill;}}
+ if(c.game==='pong'&&!e.repeat){const skill=PONG_SKILL_KEYS[e.code];if(skill){e.preventDefault();c.skill=skill;}}
  if(e.key==='Escape')c.pause();
 });
 window.addEventListener('keyup',e=>session?.keys.delete(keyNames[e.code]));

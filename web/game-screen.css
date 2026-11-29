@@ -214,3 +214,11 @@ body.game-screen .screen-motion-actions>[id$="-pause"]{display:none}
  body.game-screen .rs-evac .rs-rage-label{grid-column:1/-1;max-width:none;white-space:normal;text-align:left;font-size:9px;padding:2px 3px}
  body.game-screen .rs-evac-info>span{margin:3px 0;line-height:1.35}
 }
+
+/* The screen header owns live pause. Keep the large start / rematch targets. */
+body.game-screen #arcade:is([data-phase=playing],[data-phase=replay]) #start,
+body.game-screen #arcade #pong-rotate { display:none; }
+@media (orientation:portrait) {
+ body.game-screen #arcade:is([data-phase=playing],[data-phase=replay]) .start-row { display:none; }
+ body.game-screen #arcade .controls-row { padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+}

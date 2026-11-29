@@ -1,0 +1,1 @@
+{"format":"runner-3","game":"runner","options":{"seed":739,"difficulty":"standard","rules":3},"inputs":[{"tick":180,"actions":["left"]},{"tick":371,"actions":["right"]},{"tick":372,"actions":["right"]},{"tick":438,"actions":["left"]},{"tick":571,"actions":["left"]},{"tick":636,"actions":["right"]},{"tick":763,"actions":["left"]}],"end":{"tick":918,"hash":"20745bfc"}}

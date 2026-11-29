@@ -1,5 +1,5 @@
 import {RunnerPractice,runnerMistake} from './runner-practice.mjs';
-import {createRunner,stepRunner,RUNNER_DT,sealRunner,replayRunner} from '../src/runner.mjs';
+import {createRunner,stepRunner,RUNNER_DT,RUNNER_VERSION,sealRunner,replayRunner} from '../src/runner.mjs';
 import {drawRunner,runnerRenderState,courierPortrait} from './runner-view.mjs';
 import {runnerWorld,RUNNER_WORLDS} from './runner-world.mjs';
 import {queueRunnerInput,takeRunnerInput} from './runner-input.mjs';
@@ -11,12 +11,12 @@ let coaching=new RunnerPractice(),practicing=false;
 let friend=null,soloSnapshot=null;
 let previous=null,effects=[],impact=null,freezeUntil=0,motionAt=-Infinity,landedAt=-Infinity,turnAt=-Infinity,turnDirection=0;
 const rulesFor=record=>Number(record.format.slice(-1));
-const bestKey=()=>({1:'runner-best-',2:'runner2-best-',3:'runner3-best-'}[state?.version||3])+options.difficulty;
+const bestKey=()=>({1:'runner-best-',2:'runner2-best-',3:'runner3-best-',4:'runner4-best-'}[state?.version||RUNNER_VERSION])+options.difficulty;
 function motionSound(){window.dispatchEvent(new CustomEvent('glimmer-runner-motion',{detail:{speed:active&&running&&!document.hidden&&state?.phase==='running'?state.speed:0,rolling:state?.roll>0}}));}
 const causes={train:'撞到了列车',barrier:'碰到了路障',arch:'没有躲过横梁',gap:'落入了缺口'};
 const observer=new ResizeObserver(()=>{const canvas=root().querySelector('canvas');if(!canvas)return;const r=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);paint();});
 function best(){try{return JSON.parse(storage.getItem(bestKey()));}catch{return null;}}
-function reset(){coaching=new RunnerPractice();practicing=false;state=createRunner({...options,rules:3,seed:crypto.getRandomValues(new Uint32Array(1))[0]});previous=state;effects=[];impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;lastTap=0;recordOptions={...options,rules:3,seed:state.seed};running=false;watch=null;cursor=0;inputs=[];queue=[];balance=0;saved=false;notice='';gesture=null;render();}
+function reset(){coaching=new RunnerPractice();practicing=false;state=createRunner({...options,rules:RUNNER_VERSION,seed:crypto.getRandomValues(new Uint32Array(1))[0]});previous=state;effects=[];impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;lastTap=0;recordOptions={...options,rules:RUNNER_VERSION,seed:state.seed};running=false;watch=null;cursor=0;inputs=[];queue=[];balance=0;saved=false;notice='';gesture=null;render();}
 export function openRunner(){active=true;document.body.classList.add('motion-mode','runner-mode');window.scrollTo(0,0);if(!state)reset();else render();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);}
 export function closeRunner(){active=false;running=false;previous=state;balance=0;effects=[];impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;lastTap=0;queue=[];gesture=null;cancelAnimationFrame(raf);observer.disconnect();document.body.classList.remove('motion-mode','runner-mode');motionSound();}
 export function watchRunner(record){coaching=new RunnerPractice();practicing=false;replayRunner(record);closeRunner();recordOptions=record.options;state=createRunner({...record.options,rules:rulesFor(record)});previous=state;impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;options={difficulty:state.difficulty,scenery:RUNNER_WORLDS.some(w=>w.id===record.options.scenery)?record.options.scenery:'station'};inputs=[];watch=record;cursor=0;saved=true;balance=0;running=record.end.tick>0;openRunner();}
@@ -34,6 +34,10 @@ function render(){if(!active)return;observer.disconnect();const b=best();root().
 }
 function frame(now){if(!active)return;balance+=running&&!document.hidden&&now>=freezeUntil?Math.min(.1,Math.max(0,(now-last)/1000)):0;last=now;
  while(running&&now>=freezeUntil&&balance>=RUNNER_DT){const pending=takeRunnerInput(queue,state),actions=watch?(watch.inputs[cursor]?.tick===state.tick?watch.inputs[cursor++].actions:[]):pending.actions;queue=watch?[]:pending.queue;if(!watch&&actions.length)inputs.push({tick:state.tick,actions});previous=state;state=stepRunner(state,actions);coaching.capture(state);balance-=RUNNER_DT;
+  if(state.version>=RUNNER_VERSION&&Math.floor(previous.z/400)!==Math.floor(state.z/400)){
+   const world=runnerWorld(state.z,options.scenery,state.version);
+   window.dispatchEvent(new CustomEvent('glimmer-runner-zone',{detail:world.zone.id}));
+  }
   if(previous.lane!==state.lane){turnAt=state.time;turnDirection=Math.sign(state.lane-previous.lane);}
   if(previous.jump>=0&&state.jump<0&&state.roll<=0&&state.phase==='running'){landedAt=state.time;window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:'runner-land'}));}
   else if(state.phase==='running'&&state.jump<0&&state.roll<=0&&state.board<=0&&Math.floor(previous.z/10)!==Math.floor(state.z/10))window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:'runner-step'}));
@@ -66,7 +70,7 @@ window.addEventListener('glimmer-screen-pause',()=>{if(active)background();});
 export const runnerMusicActive=()=>active&&running&&state?.phase!=='finished';
 
 export const runnerFriendAdapter = {
- options: () => ({...options,rules:3}),
+ options: () => ({...options,rules:RUNNER_VERSION}),
  enter(config,hooks,resume) {
   if(!friend)soloSnapshot={state,previous,options:{...options},recordOptions,inputs,watch,cursor,saved,coaching,practicing};
   friend=hooks;options={difficulty:config.difficulty,scenery:config.scenery};

@@ -35,12 +35,25 @@ test('runner rush: a committed dodge escapes; an input after contact cannot undo
  let saved=before('train','standard',true).s;saved=stepRunner(saved,['board']);let hits=0;while(saved.z<o.z+15&&saved.phase!=='finished'){saved=stepRunner(saved);hits+=saved.events.filter(e=>e.kind==='saved').length;}assert.notEqual(saved.phase,'finished');assert.equal(hits,1);assert.equal(saved.board,0);assert.equal(saved.boards,0);
  let rear=before('train').s;rear.z=o.z+9;assert.equal(stepRunner(rear).phase,'finished');
 });
-test('runner rush: both historical versions reproduce their hashes and current recordings cannot masquerade as old rules',()=>{
- for(const version of [1,2]){const name=version===1?'runner-1-pre-courier':'runner-2-pre-rush',rec=JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}.json`,import.meta.url)));assert.equal(fingerprint(replayRunner(rec)),rec.end.hash);assert.equal(replayRunner(rec).version,version);}
- let s=createRunner({seed:17});while(s.phase!=='finished')s=stepRunner(s);const rec=sealRunner({seed:17},[],s);assert.equal(rec.format,'runner-3');assert.deepEqual(replayRunner(rec),s);
+test('runner rush: historical versions reproduce their hashes and current recordings cannot masquerade as old rules',()=>{
+ for(const [version,name] of [[1,'runner-1-pre-courier'],[2,'runner-2-pre-rush'],[3,'runner-3-before-forks']]){const rec=JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}.json`,import.meta.url)));assert.equal(fingerprint(replayRunner(rec)),rec.end.hash);assert.equal(replayRunner(rec).version,version);}
+ let s=createRunner({seed:17});while(s.phase!=='finished')s=stepRunner(s);const rec=sealRunner({seed:17},[],s);assert.equal(rec.format,'runner-4');assert.deepEqual(replayRunner(rec),s);
  assert.throws(()=>replayRunner({...rec,options:{...rec.options,rules:2}}));assert.throws(()=>replayRunner({...rec,format:'runner-2'}));assert.throws(()=>replayRunner({...rec,end:{...rec.end,hash:'broken'}}));
 });
 test('runner rush: impact has a readable recoil or fall, while reduced motion removes flash and camera shake',()=>{
  const impact={kind:'crash',obstacle:'train',at:100},a=runnerImpact(impact,190),reduced=runnerImpact(impact,190,true);assert.ok(a.recoil>.5);assert.notEqual(a.shake,0);assert.equal(reduced.shake,0);assert.equal(reduced.flash,0);assert.equal(reduced.recoil,0);
  const fall=runnerImpact({...impact,obstacle:'gap'},700);assert.ok(fall.scale<.7&&fall.drop>40);assert.equal(runnerImpact({...impact,kind:'saved'},1000),null);
+});
+
+test('new runs keep the first carriage and offer a seeded three-action star trail beside an unbroken safe lane',()=>{
+ const layouts=new Set();
+ for(const seed of [3,7,17,41,98,267,1001,41003]){
+  const first=runnerRow(seed,0);assert.equal(first.obstacles.length,1);assert.equal(first.obstacles[0].lane,1);assert.equal(first.obstacles[0].kind,'train');
+  const fork=[4,5,6].map(index=>runnerRow(seed,index));
+  const kinds=fork.map(row=>row.obstacles.find(o=>o.lane===1).kind);
+  assert.equal(fork[0].safe,fork[2].safe);
+  for(const row of fork){assert.ok(row.coins.some(c=>c.bonus&&c.lane===1));assert.ok(!row.obstacles.some(o=>o.lane===row.safe));}
+  assert.notEqual(kinds[0],kinds[1]);assert.equal(kinds[0],kinds[2]);layouts.add(fork[0].safe+'-'+kinds.join('/'));
+ }
+ assert.ok(layouts.size>=3);
 });

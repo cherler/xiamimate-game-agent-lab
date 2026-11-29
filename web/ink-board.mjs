@@ -1,4 +1,4 @@
-import {INK_RULES as R,INK_MAPS} from '../src/ink.mjs';
+import {INK_RULES as R,INK_MAPS,recentInkReclaims} from '../src/ink.mjs';
 export const INK_COLORS=['#13bdb2','#ff795b'];
 const edges=['#057d81','#ba392e'];
 export function inkView(width,height){const turn=height>width*1.15,ww=turn?R.height:R.width,hh=turn?R.width:R.height,scale=Math.min((width-12)/ww,(height-12)/hh);return {width,height,turn,scale,x:(width-ww*scale)/2,y:(height-hh*scale)/2};}
@@ -138,13 +138,32 @@ function drawMyHit(ctx, event, age) {
   ctx.stroke(); ctx.restore();
 }
 
+// Outline the connected edge only; drawing a border around every pixel would
+// turn the personal capture into another grid over the battlefield.
+function drawReclaims(ctx,cells,team){
+ if(!cells.length)return;
+ const area=new Set(cells), columns=R.width/R.cell;
+ ctx.save();
+ ctx.strokeStyle=team===0?'#d0fff2':'#ffebc8';ctx.lineWidth=2;
+ ctx.lineCap='round';ctx.beginPath();
+ for(const index of area){
+  const col=index%columns, x=col*R.cell, y=Math.floor(index/columns)*R.cell;
+  const r=x+R.cell,b=y+R.cell;
+  if(!area.has(index-columns)){ctx.moveTo(x,y);ctx.lineTo(r,y);}
+  if(!area.has(index+columns)){ctx.moveTo(x,b);ctx.lineTo(r,b);}
+  if(col===0||!area.has(index-1)){ctx.moveTo(x,y);ctx.lineTo(x,b);}
+  if(col===columns-1||!area.has(index+1)){ctx.moveTo(r,y);ctx.lineTo(r,b);}
+ }
+ ctx.stroke();ctx.restore();
+}
+
 export function createInkRenderer(canvas,playerId=0){
  const c=canvas.getContext('2d'),floor=document.createElement('canvas');floor.width=R.width;floor.height=R.height;const f=floor.getContext('2d');let previousFloor = null, previousPaintVersion = -1, view;
  const tile = makeInkTiles();
  const paintCodes = new Int16Array(76*46);
  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
  const circle=(ctx,x,y,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();};
- function draw(s,previous,alpha=1,aim=null){
+ function draw(s,previous,alpha=1,aim=null,reclaims=recentInkReclaims(s,playerId)){
   const width=canvas.clientWidth||900,height=canvas.clientHeight||540,dpr=Math.min(devicePixelRatio||1,2);if(canvas.width!==Math.round(width*dpr)||canvas.height!==Math.round(height*dpr)){canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);}c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,width,height);c.fillStyle='#142d3a';c.fillRect(0,0,width,height);view=inkView(width,height);
   if (previousFloor !== s.paint || previousPaintVersion !== s.paintVersion) {
     if (previousFloor !== s.paint) paintCodes.fill(-1);
@@ -167,6 +186,8 @@ export function createInkRenderer(canvas,playerId=0){
   c.strokeStyle='#213d491b';c.lineWidth=1;for(let x=0;x<=R.width;x+=36){c.beginPath();c.moveTo(x,0);c.lineTo(x,R.height);c.stroke();}for(let y=0;y<=R.height;y+=36){c.beginPath();c.moveTo(0,y);c.lineTo(R.width,y);c.stroke();}
   // Broad lanes and protected launch markings remain visible beneath the ink.
   for(let team=0;team<2;team++){const x=team?828:72;c.strokeStyle=edges[team];c.lineWidth=3;c.setLineDash([7,7]);c.strokeRect(x-34,184,68,176);c.setLineDash([]);c.fillStyle=edges[team];c.globalAlpha=.28;for(let y=196;y<350;y+=14)c.fillRect(x-26,y,52,3);c.globalAlpha=1;}
+  drawReclaims(c,reclaims,s.players[playerId].team);
+  canvas.dataset.reclaimed=String(reclaims.length);
   if (s.jets) drawJets(c,s,reducedMotion,playerId);
   for(const [x,y,w,h] of INK_MAPS[s.map].walls){c.fillStyle='#18344266';c.fillRect(x+5,y+7,w,h);c.fillStyle='#607c83';c.fillRect(x,y,w,h);c.fillStyle='#91a6a7';c.fillRect(x+3,y+3,w-6,h-10);c.fillStyle='#b8c7bf';c.fillRect(x+7,y+7,w-14,4);c.strokeStyle='#3c5d68';c.lineWidth=2;c.strokeRect(x+9,y+13,w-18,h-25);c.fillStyle='#d6bf78';for(let i=8;i<w-8;i+=20)c.fillRect(x+i,y+h-9,10,4);}
   const me=s.players[playerId];if(!me.respawn && !s.jets?.[playerId] && !me.swimming){const angle=aim??me.angle,dx=Math.cos(angle),dy=Math.sin(angle);c.strokeStyle=me.ink<4?'#ffdf99':'#ffffff99';c.lineWidth=2;c.setLineDash([3,7]);c.beginPath();c.moveTo(me.x+dx*23,me.y+dy*23);c.lineTo(me.x+dx*85,me.y+dy*85);c.stroke();c.setLineDash([]);}

@@ -17,3 +17,16 @@
 @media(max-height:600px){.runner-route{top:48px}.runner-portrait{width:68px;height:61px}.runner-welcome b{font-size:21px}.runner-welcome span{font-size:12px}.runner-mode .motion-overlay{gap:8px}.runner-mode .runner-gesture-demo>span{font-size:24px}.runner-mode .runner-gesture-demo small{font-size:11px}.runner-mode .runner-pop{top:36%}}
 
 .rhythm-lane-inputs button.holding-note{background:linear-gradient(0deg,color-mix(in srgb,var(--lane-color) 50%,transparent),transparent 75%);box-shadow:inset 3px 0 var(--lane-color),inset -3px 0 var(--lane-color)}
+
+/* Song shortcuts share the two illustrated gestures in the opening overlay. */
+#dance #rhythm-overlay .rhythm-note-demo>div:has(.rhythm-lesson){width:104px}
+#dance #rhythm-overlay .rhythm-note-demo>div:has(.rhythm-lesson) .demo-note{left:8px;right:auto;width:16px}
+#dance #rhythm-overlay .rhythm-note-demo>div:has(.rhythm-lesson) em{left:5px;width:22px}
+#dance .rhythm-note-demo .rhythm-lesson{
+ position:absolute;inset:0;width:100%;min-height:0;border:1px solid #84aabb;
+ background:linear-gradient(90deg,transparent 25%,#17344a 32%);border-radius:6px;
+ padding:0 4px 0 27px;display:flex;align-items:center;justify-content:center;white-space:nowrap;
+ color:#f7fffb;font:600 12px/1.3 system-ui;cursor:pointer
+}
+#dance .rhythm-note-demo .rhythm-lesson[aria-pressed=true]{border:2px solid #92e7c6}
+#dance .rhythm-note-demo .rhythm-lesson:focus-visible{outline:3px solid #f4cc76}

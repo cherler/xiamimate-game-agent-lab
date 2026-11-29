@@ -1,0 +1,32 @@
+#fruit{min-width:0}
+#fruit[hidden],#fruit [hidden]{display:none!important}
+.fruit-game{
+  width:min(100%,558px);height:min(76dvh,780px);min-height:330px;margin:0 auto;
+  display:flex;flex-direction:column;overflow:hidden;border:2px solid #32564b;border-radius:18px;
+  background:#fff2d6;color:#294f46;box-shadow:0 5px 0 #3a584e24;
+  font-family:system-ui,"PingFang SC",sans-serif
+}
+.fruit-head{display:flex;align-items:center;gap:clamp(12px,3.5vw,28px);padding:10px 15px;background:#2f564b;color:#fff4d5;min-height:54px}
+.fruit-head h1{margin:0 auto 0 0;font-size:clamp(18px,3vw,26px);color:#fff3ce;letter-spacing:.03em;white-space:nowrap}
+.fruit-head>div{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+.fruit-head small{font-size:11px;color:#e0ebc9;font-weight:650}
+.fruit-head b{font-size:22px;line-height:1;font-variant-numeric:tabular-nums}
+#fruit-time{color:#ffdc96;min-width:2ch}
+.fruit-game button{color:inherit;font:inherit;font-weight:750;cursor:pointer}
+#fruit-pause{color:#f9efd5;min-height:40px;background:#ffffff16;border:1px solid #ffffff48;border-radius:7px;padding:2px 8px}
+.fruit-field{position:relative;flex:1;min-height:0}
+.fruit-field canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.fruit-field canvas:focus-visible{outline:3px solid #447c70;outline-offset:-5px}
+.fruit-mix{position:absolute;top:clamp(25px,5%,48px);right:12px;display:flex;align-items:center;gap:7px;padding:5px 9px;background:#fffae3ef;color:#674a38;border:1px solid #cdac81;border-radius:5px;font-size:11px;font-weight:750;pointer-events:none}
+.mix-dots{display:flex;gap:2px}.mix-dots i{width:9px;height:9px;border-radius:50%;border:1px solid #bc9f7e;background:#e2d5bb}
+.fruit-prompt{position:absolute;left:50%;top:69%;transform:translate(-50%,-10%);display:grid;justify-items:center;gap:5px;text-align:center;white-space:nowrap;pointer-events:none}
+.fruit-prompt strong{font-size:clamp(19px,3.1vh,28px);letter-spacing:.04em;color:#315447}
+.fruit-prompt span{font-size:14px;color:#64563d}.fruit-prompt span:empty{display:none}
+.fruit-prompt button{margin-top:3px;pointer-events:auto;min-height:43px;min-width:104px;padding:6px 18px;background:#33694f;border:1px solid #265641;border-radius:22px;box-shadow:0 3px 0 #214334;color:#fff7d9}
+#fruit:is([data-phase="paused"],[data-phase="done"]) .fruit-prompt{top:50%;transform:translate(-50%,-50%);padding:18px 26px;background:#fff4d9f5;border:2px solid #bb9c71;border-radius:16px;box-shadow:0 5px 0 #a28b6138}
+.fruit-settings{display:none}
+body.game-screen #fruit:not([hidden]){flex:1;min-height:0;display:flex}
+body.game-screen .fruit-game{width:100%;max-width:820px;height:100%;min-height:0;border:0;border-radius:0}
+body.game-screen .fruit-head{justify-content:space-around;padding:7px 14px;min-height:38px}
+body.game-screen .fruit-head h1,body.game-screen #fruit-pause{display:none}
+@media(max-height:500px){.fruit-head{padding-block:2px;min-height:32px}.fruit-head b{font-size:18px}.fruit-mix{top:18px}.fruit-prompt{top:63%;gap:0}.fruit-prompt strong{font-size:17px}.fruit-prompt button{min-height:32px}.fruit-game{min-height:0}}

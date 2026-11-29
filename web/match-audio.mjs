@@ -15,6 +15,10 @@ function tone(context, bus, at, wave, startHz, endHz, duration, volume) {
 }
 
 const cues = {
+  'bubble-fire':       [[0, 'sine', 380, 710, .08, .095]],
+  'bubble-wall':       [[0, 'sine', 640, 530, .065, .065]],
+  'bubble-pop':        [[0, 'sine', 700, 980, .09, .12], [.055, 'sine', 940, 1250, .09, .085]],
+  'bubble-drop':       [[0, 'triangle', 784, 784, .1, .08], [.08, 'triangle', 988, 988, .12, .075], [.16, 'sine', 1175, 1175, .18, .09]],
   'snake-eat-teal':    [[0, 'sine', 930, 1190, .12, .12]],
   'snake-eat-orange':  [[0, 'triangle', 460, 650, .14, .11]],
   'pong-hit-normal':   [[0, 'triangle', 660, 200, .047, .17]],

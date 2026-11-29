@@ -2,15 +2,37 @@ import {clamp,noise,fingerprint} from './common.mjs';
 
 export const KART_DT=1/60, SEGMENT=24;
 export const DRIFT_READY=.18;
-const sections={harbor:[[36,0],[28,.85],[24,0],[32,-.7],[20,0],[30,-1],[24,.65],[24,0]],ridge:[[24,0],[30,1.1],[16,-.9],[30,1.25],[24,0],[32,-1.15],[24,.8],[30,0]]};
-export const TRACKS=Object.freeze(Object.fromEntries(Object.entries(sections).map(([id,parts])=>{
+const details={
+ harbor:['晴湾环岛','灯塔长弯'],
+ ridge:['云岭弯道','山门折返'],
+ night:['旧港夜市','主街与窄巷'],
+};
+const sections={
+ harbor:[[36,0],[28,.85],[24,0],[32,-.7],[20,0],[30,-1],[24,.65],[24,0]],
+ ridge:[[24,0],[30,1.1],[16,-.9],[30,1.25],[24,0],[32,-1.15],[24,.8],[30,0]],
+ night:[[26,0],[24,.58],[14,-.82],[22,.63],[28,0],[30,-1.05],[20,.83],[16,-.55],[26,0]],
+};
+export const TRACKS=Object.freeze(Object.fromEntries(Object.keys(details).map(id=>{
+ const parts=sections[id];
  const segments=[];
  for(const [count,curve] of parts)for(let i=0;i<count;i++)segments.push({curve:curve*Math.min(1,(i+1)/6,(count-i)/6)});
- return [id,{id,name:id==='harbor'?'晴湾环岛':'云岭弯道',description:id==='harbor'?'宽弯 · 初次上路':'连续弯 · 漂移挑战',segments,length:segments.length*SEGMENT,laps:2}];
+ return [id,{id,name:details[id][0],description:details[id][1],segments,length:segments.length*SEGMENT,laps:2}];
 })));
 export const curveAt=(track,z)=>track.segments[((Math.floor(z/SEGMENT)%track.segments.length)+track.segments.length)%track.segments.length].curve;
+// Both routes share lap progress. Their lengths differ, so equal speed covers
+// more lap progress through the narrow alley. The taper joins them smoothly.
+export const NIGHT_FORK={start:45*SEGMENT,end:81*SEGMENT,split:.25};
+export function nightForkAt(z){
+ const pos=((z%TRACKS.night.length)+TRACKS.night.length)%TRACKS.night.length;
+ const t=(pos-NIGHT_FORK.start)/(NIGHT_FORK.end-NIGHT_FORK.start);
+ if(t<0||t>=1)return null;
+ const taper=clamp(Math.min(t,1-t)*9,0,1);
+ const bend=Math.sin(t*Math.PI*2)*.12;
+ const split=NIGHT_FORK.split+bend*taper;
+ return {left:split-.19*taper,right:split+.25*taper,taper};
+}
 export function createKart({track='harbor',version=3,difficulty=version===1?'practice':'standard',seed=41003}={}){
- if(!TRACKS[track]||![1,2,3].includes(version)||!(version===1?['practice','standard']:['practice','standard','expert']).includes(difficulty))throw Error('未知赛道或难度');
+ if(!Object.hasOwn(TRACKS,track)||(track==='night'&&version!==3)||![1,2,3].includes(version)||!(version===1?['practice','standard']:['practice','standard','expert']).includes(difficulty))throw Error('未知赛道或难度');
  return {version,track,difficulty,seed:seed>>>0,tick:0,time:0,phase:'countdown',countdown:3,finishTime:null,rank:null,events:[],cars:['你','橘子','晴空','薄荷'].map((name,i)=>({id:i,name,z:i?-i*18:0,x:[-.25,.3,-.45,.55][i],speed:0,slip:0,drifting:false,drift:0,drifts:0,meter:0,nitro:0,boost:0,mini:0,cooldown:0,finishTime:null,collisions:0}))};
 }
 export function kartInput(input={}){return {steer:clamp(Number(input.steer)||0,-1,1),gas:!!input.gas,brake:!!input.brake,drift:!!input.drift,boost:!!input.boost};}
@@ -32,6 +54,13 @@ function racingDriver(state,id){
  const front=state.cars.filter(v=>v.id!==id&&v.finishTime===null&&v.z>c.z&&v.z-c.z<110&&Math.abs(v.x-c.x)<.3).sort((a,b)=>a.z-b.z)[0];
  if(front){const left=front.x-.46,right=front.x+.46;lane=Math.abs(left)<Math.abs(right)?left:right;}
  lane=clamp(lane,-.7,.7);
+ if(state.track==='night'){
+  const pos=c.z%track.length, fork=nightForkAt(c.z);
+  if(fork||pos>=NIGHT_FORK.start-260&&pos<NIGHT_FORK.start){
+   const alley=c.route?c.route==='alley':(id+Math.floor(c.z/track.length))%2===1;
+   lane=alley?((fork?.right??.46)+1)/2:-.28;
+  }
+ }
  const drift=Math.abs(curve)>.42&&c.speed>135&&c.mini<=0&&c.drift<(practice?.55:expert?.48:.6)&&Math.abs(c.x)<.88;
  const balance=curve*(c.speed/260)*.5;
  const steer=clamp((balance+(lane-c.x)*(expert?2.4:2))/(drift?1.35:.75)-(c.slip-balance)*.16,-1,1);
@@ -56,7 +85,17 @@ export function stepKart(state,input={}){
   const speedRatio=c.speed/260,desiredSlip=action.steer*(c.drifting?1.35:.75);
   c.slip+=(desiredSlip-c.slip)*KART_DT*(c.drifting?3.4:9);
   c.x+=(c.slip-curve*speedRatio*.5)*speedRatio*KART_DT*1.9;
-  const offroad=Math.abs(c.x)>1;
+  const fork=s.track==='night'?nightForkAt(c.z):null;
+  let scraped=false;
+  if(fork){
+   if(!c.route)c.route=c.x>NIGHT_FORK.split?'alley':'main';
+   const wall=c.route==='alley'?fork.right:fork.left;
+   if(c.route==='alley'?c.x<wall:c.x>wall){
+    c.x=wall;c.slip*=.55;scraped=true;
+    if(!c.cooldown){c.speed*=.78;c.collisions++;c.cooldown=.7;if(!c.id)s.events.push('wall');}
+   }
+  } else if(c.route)delete c.route;
+  const offroad=Math.abs(c.x)>1||scraped;
   const max=c.boost>0?335:c.mini>0?295:260;
   c.speed=clamp(c.speed+(action.gas?83: -32)*KART_DT-(action.brake?175*KART_DT:0)-(c.drifting?24*KART_DT:0)-(offroad?(s.version>=3?Math.min(150,c.speed*2):150)*KART_DT:0),0,max);
   if(Math.abs(c.x)>1.32){c.x=clamp(c.x,-1.32,1.32);c.slip*=.6;c.speed=Math.min(c.speed,110);if(!c.cooldown){c.collisions++;c.cooldown=.65;if(!c.id)s.events.push('wall');}c.drift=0;}
@@ -66,12 +105,13 @@ export function stepKart(state,input={}){
    if(c.drift>=DRIFT_READY&&!offroad){c.mini=.65;c.drifts++;c.meter+=Math.min(.8,c.drift);while(c.meter>=1&&c.nitro<2){c.meter--;c.nitro++;}c.meter=Math.min(.99,c.meter);if(!c.id)s.events.push('drift');}
    c.drift=0;
   }
-  c.z+=Math.max(0,(oldSpeed+c.speed)/2)*KART_DT;
+  const routeGain=fork?(c.route==='alley'?1+.23*fork.taper:1-.06*fork.taper):1;
+  c.z+=Math.max(0,(oldSpeed+c.speed)/2)*KART_DT*routeGain;
   if(c.z>=finish){c.finishTime=s.time;c.z=finish;}
  }
  // Cars share the road; contact costs momentum but never traps a car in a wall.
  for(let i=0;i<s.cars.length;i++)for(let j=i+1;j<s.cars.length;j++){
-  const a=s.cars[i],b=s.cars[j];if(a.finishTime!==null||b.finishTime!==null||Math.abs(a.z-b.z)>10||Math.abs(a.x-b.x)>.19||a.cooldown||b.cooldown)continue;
+  const a=s.cars[i],b=s.cars[j];if(a.finishTime!==null||b.finishTime!==null||Math.abs(a.z-b.z)>10||Math.abs(a.x-b.x)>.19||a.cooldown||b.cooldown||(a.route&&b.route&&a.route!==b.route))continue;
   const sign=a.x>=b.x?1:-1;a.x=clamp(a.x+sign*.09,-1.3,1.3);b.x=clamp(b.x-sign*.09,-1.3,1.3);a.speed*=.86;b.speed*=.86;a.cooldown=b.cooldown=.7;
   if(!i){a.collisions++;s.events.push('contact');}
  }

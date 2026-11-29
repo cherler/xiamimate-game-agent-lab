@@ -22,6 +22,7 @@ import {openDance,closeDance,watchDance} from './dance-ui.mjs';
 import {closeDance as closeClassicDance,watchDance as watchClassicDance} from './dance-classic-ui.mjs';
 import {openRunner,closeRunner,watchRunner,runnerMusicActive} from './runner-ui.mjs';
 import {openInk,closeInk,watchInk,inkMusicActive,inkNotice} from './ink-ui.mjs';
+import {openBubble,closeBubble,bubbleMusicActive} from './bubble-ui.mjs';
 import {createInkFlowSound} from './ink-audio.mjs';
 import {createRunnerAudio} from './runner-audio.mjs';
 
@@ -271,7 +272,22 @@ function frame(now){
   if(!playing()&&mode!=='replay'&&foodBursts.length)paint(now);
   lastTime=now;requestAnimationFrame(frame);
 }
-function watch(record){humanTrace=[];shotTrace=[];
+function watch(record){
+ const fromBubble=!$('bubble-root').hidden;
+ try{playRecord(record);}
+ catch(error){
+   if(fromBubble)$('arcade').hidden=true;
+   throw error;
+ }
+ if(fromBubble){
+   closeBubble();
+   $('bubble-root').hidden=true;
+   document.querySelectorAll('.switcher [data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.game===record.game)));
+   window.history.replaceState(null,'','#'+record.game);
+   activeChallenge='';
+ }
+}
+function playRecord(record){humanTrace=[];shotTrace=[];
   if(['ink-1','ink-2'].includes(record?.format)){navigate('ink',true,true);watchInk(record);return;}closeInk();$('ink').hidden=true;
   if(['kart-1','kart-2','kart-3','dance-1','rhythm-1','rhythm-2','runner-1','runner-2','runner-3','runner-4'].includes(record?.format)){
     const play={'kart-1':watchKart,'kart-2':watchKart,'kart-3':watchKart,'dance-1':watchClassicDance,'rhythm-1':watchDance,'rhythm-2':watchDance,'runner-1':watchRunner,'runner-2':watchRunner,'runner-3':watchRunner,'runner-4':watchRunner}[record.format];play(record);
@@ -313,22 +329,30 @@ function restoreArcade(target){
  if(saved){({match,mode,opponent,difficulty,humanDir,humanY,botY,pongBrain,tactic,tacticEpoch,trail,snakeQueue,items,reader,replayData,replayCursor,matchId}=saved);$('seed').value=match.state.seed;$('difficulty').value=difficulty;lastPaint=null;foodBursts=[];}
  opponentMenu();refresh(true);paint();
 }
-function navigate(target,updateURL=true,force=false){
- if(!['snake','pong','cards','chess','rescue','kart','dance','runner','ink'].includes(target))target='snake';
+let activeChallenge='';
+function navigate(target,updateURL=true,force=false,params=null){
+ if(!['snake','pong','cards','chess','rescue','kart','dance','runner','ink','bubble'].includes(target))target='snake';
  if(updateURL)window.history.replaceState(null,'','#'+target);
  const current=document.querySelector('[data-game][aria-pressed=true]')?.dataset.game;
- if(!force&&current===target&&((GAMES[target]&&!$('arcade').hidden)||!GAMES[target]))return;
+ const nextChallenge=params?.toString()||'';
+ if(!force&&current===target&&activeChallenge===nextChallenge&&((GAMES[target]&&!$('arcade').hidden)||!GAMES[target]))return;
+ activeChallenge=nextChallenge;
  closeActionFriend();closeRaceFriend();setFriendRoom(null);setFriendStatus('');
- stashArcade();cancelDecision();mode='paused';closeRescue();closeStrategy();closeChess();closeKart();closeDance();closeClassicDance();closeRunner();closeInk();
+ stashArcade();cancelDecision();mode='paused';closeRescue();closeStrategy();closeChess();closeKart();closeDance();closeClassicDance();closeRunner();closeInk();closeBubble();
  $('arcade').hidden=!GAMES[target];$('strategy').hidden=!['cards','chess'].includes(target);$('rescue').hidden=target!=='rescue';
- $('kart').hidden=target!=='kart';$('dance').hidden=target!=='dance';$('runner').hidden=target!=='runner';$('ink').hidden=target!=='ink';
+ $('kart').hidden=target!=='kart';$('dance').hidden=target!=='dance';$('runner').hidden=target!=='runner';$('ink').hidden=target!=='ink';$('bubble-root').hidden=target!=='bubble';
  if(GAMES[target])restoreArcade(target);
- else if(target==='ink')openInk();else if(target==='runner')openRunner();else if(target==='kart')openKart();else if(target==='dance')openDance();else if(target==='rescue')openRescue();else if(target==='chess')openChess();else openStrategy('cards',cap);
+ else if(target==='bubble')openBubble(params);else if(target==='ink')openInk();else if(target==='runner')openRunner(params);else if(target==='kart')openKart();else if(target==='dance')openDance();else if(target==='rescue')openRescue();else if(target==='chess')openChess();else openStrategy('cards',cap);
  document.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.game===target)));
  document.querySelector('[data-game="'+target+'"]').scrollIntoView({block:'nearest',inline:'nearest'});
 }
 document.querySelectorAll('[data-game]').forEach(b=>b.onclick=()=>navigate(b.dataset.game));
-window.addEventListener('hashchange',()=>navigate(location.hash.slice(1),false));
+function openLocation(){
+ const [target,query]=location.hash.slice(1).split('?',2);
+ const challenge=!!query&&(target==='bubble'||target==='runner');
+ navigate(target,false,challenge,challenge?new URLSearchParams(query):null);
+}
+window.addEventListener('hashchange',openLocation);
 window.addEventListener('glimmer-dance-modern',()=>navigate('dance',true,true));
 new ResizeObserver(()=>document.querySelector('[data-game][aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})).observe(document.querySelector('.switcher'));
 window.addEventListener('pagehide',stashArcade);
@@ -392,7 +416,7 @@ canvas.onpointercancel=()=>{touch=null;keyY=0;};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(playing()||mode==='replay'))start();});
 new ResizeObserver(()=>{if(match)paint();}).observe(canvas);
 opponentMenu();restoreArcade('snake');requestAnimationFrame(frame);
-if(['pong','cards','chess','rescue','kart','dance','runner','ink'].includes(location.hash.slice(1)))document.querySelector('[data-game="'+location.hash.slice(1)+'"]').click();
+if(location.hash)openLocation();
 if(location.protocol.startsWith('http')&&!staticDemo){
   fetch('/api/providers',{signal:AbortSignal.timeout(3500)}).then(r=>r.json()).then(v=>{
     if(!v.arena)return;cap={...cap,...v,rooms:true};loaded=true;updateStrategyProviders(cap);if(mode==='ready'){opponentMenu(true);refresh(true);}
@@ -422,4 +446,4 @@ initFriendUI({currentGame:selectedGame,leave:leaveFriend,enter:async(target,code
  throw Error('此游戏正在接入好友对战');
 }});
 
-soundSystem=initArenaAudio(()=>{const current=document.querySelector('.switcher [aria-pressed=true]')?.dataset.game||'snake';const states={cards:strategyMusicActive,chess:chessMusicActive,rescue:rescueMusicActive,kart:kartMusicActive,runner:runnerMusicActive,ink:inkMusicActive};return {game:current,playing:actionFriendActive()?actionFriendMusicActive():states[current]?.()??(['snake','pong'].includes(current)&&(mode==='playing'||mode==='replay'))};},(context,bus)=>{audio=context;effectsBus=bus;syncInkFlow();});
+soundSystem=initArenaAudio(()=>{const current=document.querySelector('.switcher [aria-pressed=true]')?.dataset.game||'snake';const states={cards:strategyMusicActive,chess:chessMusicActive,rescue:rescueMusicActive,kart:kartMusicActive,runner:runnerMusicActive,ink:inkMusicActive,bubble:bubbleMusicActive};return {game:current,playing:actionFriendActive()?actionFriendMusicActive():states[current]?.()??(['snake','pong'].includes(current)&&(mode==='playing'||mode==='replay'))};},(context,bus)=>{audio=context;effectsBus=bus;syncInkFlow();});

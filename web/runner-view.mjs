@@ -5,7 +5,7 @@ import {runnerWorld,runnerRoadSections,worldBackdrop,worldScenery} from './runne
 import {drawCourier} from './runner-courier.mjs';
 export {drawCourier,courierPose} from './runner-courier.mjs';
 const ink='#315765';
-export function courierPortrait(){return `<svg class="runner-portrait" viewBox="0 0 116 104" role="img" aria-label="阿米：背着邮包的圆滚滚小虾"><ellipse cx="58" cy="97" rx="34" ry="5" fill="#244f6630"/><path d="M44 28Q25 0 18 13M69 28Q91 0 99 14" fill="none" stroke="#eea07d" stroke-width="4" stroke-linecap="round"/><path d="M83 66Q111 74 92 91Q78 96 75 83" fill="#ee9475" stroke="#bc7663" stroke-width="2"/><rect x="29" y="39" width="60" height="52" rx="28" fill="#ed9475"/><ellipse cx="58" cy="40" rx="33" ry="25" fill="#ffc39a"/><ellipse cx="45" cy="40" rx="4" ry="5" fill="#315765"/><ellipse cx="71" cy="40" rx="4" ry="5" fill="#315765"/><circle cx="44" cy="38" r="1.4" fill="white"/><circle cx="70" cy="38" r="1.4" fill="white"/><path d="M53 49q5 5 10 0" fill="none" stroke="#a56f5e" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="35" cy="49" rx="5" ry="3" fill="#ef9b86"/><ellipse cx="81" cy="49" rx="5" ry="3" fill="#ef9b86"/><path d="M29 60q29 13 58 0l-3 10q-27 11-51 0z" fill="#6cbba5"/><rect x="41" y="71" width="34" height="22" rx="5" fill="#efcf80"/><path d="m44 75 14 9 14-9" fill="none" stroke="#a88554" stroke-width="2"/><path d="M39 92v4h12M68 92v4h12" stroke="#315765" stroke-width="8" stroke-linecap="round"/></svg>`;}
+export function courierPortrait(){return `<svg class="runner-portrait" viewBox="0 0 116 104" role="img" aria-label="阿米：背着邮包的圆滚滚小虾"><ellipse cx="58" cy="97" rx="34" ry="5" fill="#244f6630"/><path d="M44 28Q25 0 18 13M69 28Q91 0 99 14" fill="none" stroke="#eea07d" stroke-width="4" stroke-linecap="round"/><path d="M78 74q9 6 19-1 0-6 8-9 4 6-2 12 8-2 10 3-4 7-13 6 5 4 2 8-8 1-13-6-9 2-15-3z" fill="#ee9475" stroke="#bc7663" stroke-width="2"/><rect x="29" y="39" width="60" height="52" rx="28" fill="#ed9475"/><ellipse cx="58" cy="40" rx="33" ry="25" fill="#ffc39a"/><ellipse cx="45" cy="40" rx="4" ry="5" fill="#315765"/><ellipse cx="71" cy="40" rx="4" ry="5" fill="#315765"/><circle cx="44" cy="38" r="1.4" fill="white"/><circle cx="70" cy="38" r="1.4" fill="white"/><path d="M53 49q5 5 10 0" fill="none" stroke="#a56f5e" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="35" cy="49" rx="5" ry="3" fill="#ef9b86"/><ellipse cx="81" cy="49" rx="5" ry="3" fill="#ef9b86"/><path d="M29 60q29 13 58 0l-3 10q-27 11-51 0z" fill="#6cbba5"/><rect x="41" y="71" width="34" height="22" rx="5" fill="#efcf80"/><path d="m44 75 14 9 14-9" fill="none" stroke="#a88554" stroke-width="2"/><path d="M39 92v4h12M68 92v4h12" stroke="#315765" stroke-width="8" stroke-linecap="round"/></svg>`;}
 
 export function runnerRenderState(previous,current,alpha=1){
  if(!previous||current.tick!==previous.tick+1||previous.version!==current.version||current.phase==='finished')return current;
@@ -106,7 +106,17 @@ function hazardGuides(c,project,s,objects,dpr){
   oval(c,'#f7f0cf',p.x,y,r+1.5*dpr,r+1.5*dpr);oval(c,color,p.x,y,r,r);c.fillStyle='#fff6db';c.font=`800 ${r*1.45}px system-ui`;c.textAlign='center';c.textBaseline='middle';c.fillText(alongside&&o.kind==='train'?'×':o.kind==='train'?'↔':o.kind==='arch'?'↓':'↑',p.x,y);c.textBaseline='alphabetic';
  }
 }
-export function drawRunner(canvas,s,{reduced=false,effects=[],impact=null,landedAt=-Infinity,turnAt=-Infinity,turnDirection=0,now=0}={}){
+// Stand on the shoulder; the pennant never covers a playable lane.
+function drawPostalFlag(c,project,z,progress,reduced) {
+ const base=project(-5.55,z),top=project(-5.55,z,2.3),u=base.scale;
+ const opened=progress>=0,span=u*(opened?1.4:.9);
+ const wave=opened&&!reduced?Math.sin(progress*1.4)*u*.1:0;
+ stroke(c,'#294f58',Math.max(1,u*.08),[[base.x,base.y],[top.x,top.y]]);
+ poly(c,opened?'#f4bc5a':'#267769',[[top.x,top.y],[top.x-span,top.y+u*.22+wave],[top.x-span*.75,top.y+u*.44+wave],[top.x-span,top.y+u*.69+wave],[top.x,top.y+u*.7]]);
+ stroke(c,'#fff4c4',Math.max(1,u*.07),[[top.x-span*.74,top.y+u*.25],[top.x-span*.43,top.y+u*.47],[top.x-span*.16,top.y+u*.24]]);
+}
+
+export function drawRunner(canvas,s,{reduced=false,effects=[],impact=null,landedAt=-Infinity,turnAt=-Infinity,turnDirection=0,flagDistance=null,now=0}={}){
  const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,dpr=w/(canvas.clientWidth||w),route=runnerWorld(s.version===1?0:s.z,s.scenery,s.version),zone=route.zone,blendTo=Math.max(0,1-route.remaining/60),project=runnerProjection(s,w,h),horizon=h*.2,hit=runnerImpact(impact,now,reduced),worldAt=z=>runnerWorld(Math.max(0,z),s.scenery,s.version).zone;
  c.fillStyle=blend(zone.sky,route.next.sky,blendTo);c.fillRect(0,0,w,h);c.save();if(hit?.shake)c.translate(hit.shake*w/700,-hit.shake*h/1000);oval(c,'#fff0bf',w*.78,h*.12,h*.055,h*.055);worldBackdrop(c,w,h,zone);
  c.fillStyle=blend(zone.ground,route.next.ground,blendTo);c.fillRect(0,horizon,w,h-horizon);
@@ -137,6 +147,7 @@ export function drawRunner(canvas,s,{reduced=false,effects=[],impact=null,landed
   if(o.object==='coin'){const y=p.y-u*(.85+(o.height||0)*1.2);if(o.bonus){star(c,p.x,y,Math.max(3,u*.48),'#edb356');star(c,p.x,y,Math.max(2,u*.26),'#fff0b0');}else{oval(c,'#bd9552',p.x,y,Math.max(2,u*.25),Math.max(3,u*.35));oval(c,'#f6d581',p.x-u*.035,y-u*.025,Math.max(1,u*.19),Math.max(2,u*.28));}}
   else{oval(c,o.kind==='magnet'?'#83c7b3':'#8aabc5',p.x,p.y-u*1.3,Math.max(7,u*.65),Math.max(7,u*.65));c.fillStyle='#fff5c9';c.font=`bold ${Math.max(10,u*.9)}px system-ui`;c.textAlign='center';c.fillText(o.kind==='magnet'?'∩':'▰',p.x,p.y-u*1.02);}
  }
+ if(flagDistance&&s.z>=flagDistance-110&&s.z<=flagDistance+9)drawPostalFlag(c,project,flagDistance,s.z-flagDistance,reduced);
  const hero=project((s.x-1)*3.4,s.z),bodySize=Math.min(w/520,h/460),py=hero.y;
  // The shadow, boots, and lane marker share the same ground projection as the collision plane.
  stroke(c,'#f5dda0',Math.max(2,dpr*2),[[hero.x-bodySize*25,py+bodySize*5],[hero.x+bodySize*25,py+bodySize*5]]);

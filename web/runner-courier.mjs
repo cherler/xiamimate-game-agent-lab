@@ -29,6 +29,8 @@ export function drawCourier(c,x,y,size,s,{reduced=false,impact=null,landedAt=-In
   const rollLength=s.version>=3?.58:.72,t=clamp(1-s.roll/rollLength),angle=t*tau*1.4;
   oval(c,'#b97762',0,-24,30,25);oval(c,shell,-2,-26,28,24);
   for(let i=0;i<3;i++){const a=angle+i*tau/3;if(Math.cos(a)>0)stroke(c,light,3,[[-24*Math.cos(a*.2),-26+Math.sin(a)*20],[0,-24+Math.sin(a)*23],[24*Math.cos(a*.2),-26+Math.sin(a)*20]]);}
+  c.save();c.translate(3,-26);c.rotate(reduced?.5:angle);stroke(c,'#b97762',4,[[18,-7],[16,1],[10,5],[5,5]]);
+  for(let i=0;i<3;i++){c.save();c.translate(6,5);c.rotate(i*.48-.9);oval(c,light,-5,1,7,3);c.restore();}c.restore();
   if(Math.cos(angle)>.05){const yy=-26+Math.sin(angle)*21,hh=Math.max(3,14*Math.cos(angle));box(c,mint,-20,yy-hh/2,40,hh,5);box(c,'#efd58c',-7,yy-hh/2,14,hh,3);}
   c.restore();return;
  }
@@ -41,19 +43,29 @@ export function drawCourier(c,x,y,size,s,{reduced=false,impact=null,landedAt=-In
  }
  c.save();c.rotate(pose.twist);
  const pt=(x,h,z=0)=>{const p=body({x,h:h+pose.bob,z});return [p.x,p.y];},shape=(color,points)=>poly(c,color,points.map(p=>pt(...p)));
- const tail=body({x:27,h:46+pose.bob,z:-5});oval(c,'#c87961',tail.x,tail.y,15,14);oval(c,shell,tail.x+3,tail.y-3,11,10);stroke(c,light,3,[[tail.x+4,tail.y+4],[tail.x+11,tail.y],[tail.x+9,tail.y-6]]);
  // Broad hips, a tapered back and a smaller head farther down the track make the forward pitch visible from behind.
  const head=body({x:0,h:94+pose.bob,z:14});oval(c,'#cf8268',head.x,head.y,29*head.scale,19*head.scale);oval(c,light,head.x-2,head.y-4,27*head.scale,15*head.scale);
  const torso=body({x:0,h:65+pose.bob,z:0});oval(c,'#bc7965',torso.x,torso.y,29*torso.scale,29);oval(c,shell,torso.x,torso.y-3,27*torso.scale,27);
  const lag=pose.antenna;for(const side of [-1,1]){const points=[[side*13,110,10],[side*21,118+lag*side,21],[side*30,119+lag*side,29]];stroke(c,'#d48569',3,points.map(p=>pt(...p)));const end=pt(...points[2]);oval(c,light,...end,2.7,2.7);}
  stroke(c,'#d8856c',3,[[-22,94,5],[-10,89,4],[10,89,4],[22,94,5]].map(p=>pt(...p)));
- c.save();c.rotate(pose.packLag-pose.turn*.18);
+ c.save();c.rotate(pose.packLag-pose.turn*.18);c.scale(.76,1);
  shape('#417d77',[[-23,85,-9],[23,85,-9],[24,46,-15],[-24,46,-15]]);
  shape(mint,[[-21,85,-11],[21,85,-11],[21,49,-17],[-21,49,-17]]);
  shape('#9dd6b7',[[-21,85,-11],[21,85,-11],[20,77,-16],[-20,77,-16]]);
  shape('#f4d895',[[-12,72,-18],[12,72,-18],[12,55,-20],[-12,55,-20]]);
  stroke(c,'#b8955c',2,[[-9,69,-21],[0,62,-22],[9,69,-21]].map(p=>pt(...p)));
  shape('#e7bb77',[[-4,84,-17],[4,84,-17],[4,77,-18],[-4,77,-18]]);c.restore();c.restore();
+ const tail=body({x:12,h:46+pose.bob,z:-9});
+ c.save();c.translate(tail.x,tail.y);c.rotate(-pose.turn*2.8+(reduced?0:Math.sin(tau*pose.phase)*.08));
+ stroke(c,'#be715c',10,[[0,0],[7,6],[15,7],[20,4]]);
+ stroke(c,shell,7,[[0,-1],[7,5],[15,6],[20,3]]);
+ // Three lobes read as a shrimp tail, including at phone scale.
+ c.translate(17,4);
+ for(const angle of [-.9,-.25,.43]){
+  c.save();c.rotate(angle);c.fillStyle='#ef9777';c.strokeStyle='#ac6656';c.lineWidth=1.4;
+  c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(4,-6,13,-4);c.quadraticCurveTo(15,4,0,1);c.fill();c.stroke();c.restore();
+ }
+ c.restore();
  for(const armPose of pose.arms.filter(a=>a.hand.z<=0))arm(armPose);
  if(s.magnet>0){c.strokeStyle='#b0f3d9';c.lineWidth=2.5;c.beginPath();c.arc(0,-67,47,0,tau);c.stroke();}
  if(pose.running&&!reduced)for(const leg of pose.legs){if(leg.phase<.2){const t=leg.phase/.2,p=project({...leg.foot,h:0});c.save();c.globalAlpha=(1-t)*.28;oval(c,'#f3e8be',p.x+leg.side*t*8,p.y+4+t*5,3+t*8,2+t*2);c.restore();}}

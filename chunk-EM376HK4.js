@@ -1,0 +1,1 @@
+function c(e,t,n=!1){let r=(t.clientX-e.left)/e.width,o=(t.clientY-e.top)/e.height;return n?{x:o,y:1-r}:{x:r,y:o}}function s(e,t,n=!1){return n?{x:t,y:-e}:{x:e,y:t}}function i(e){return!!e.closest("body.screen-rotated")}export{c as a,s as b,i as c};

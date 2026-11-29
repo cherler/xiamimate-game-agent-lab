@@ -1,0 +1,17 @@
+.runner-log {position:relative;color:#315765;text-align:left;font-size:.9rem}
+.runner-log summary {cursor:pointer;font-weight:650;padding:6px 0}
+.runner-log ol {margin:4px 0;padding-left:2em;max-height:11em;overflow:auto;font-variant-numeric:tabular-nums}
+.runner-log li {padding:.2em .4em}
+.runner-post-actions {display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+#runner .runner-post-actions button {
+ min-height:40px;padding:6px 12px;color:#183f4a;background:#e6f4ed;border:1px solid #a7c6bc;text-shadow:none
+}
+#runner .runner-post-actions button:hover:enabled {background:#fff8dc;color:#174237}
+#runner .runner-post-actions button:focus-visible {outline:3px solid #ffcf78;outline-offset:3px}
+#runner .runner-post-actions button:active:enabled {background:#c6e5d4;color:#153b32}
+#runner .runner-postmark {font-size:14px;color:#ffe3a1;font-weight:700}
+#runner-standings:empty {display:none}
+@media(max-height:520px){
+ #runner-overlay:not(.counting) {gap:4px;overflow:auto;justify-content:safe center}
+ #runner .runner-post-actions button {min-height:34px}
+}

@@ -1,0 +1,35 @@
+.friend-dialog{width:min(360px,calc(100% - 32px));padding:22px;border:1px solid #a8c8c1;border-radius:16px;color:#193b4b;background:#edf4f0}
+.friend-dialog::backdrop{background:#102e3bc4}
+.friend-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
+.friend-heading strong{font-size:18px}.friend-heading button{font-size:24px;min-width:40px}
+.friend-dialog label{display:block;margin-bottom:8px;font-size:14px}
+.friend-dialog input{width:100%;box-sizing:border-box;font-family:inherit;font-weight:600;font-size:28px;line-height:1.5;letter-spacing:6px;text-align:center;padding:10px;border:1px solid #a2bcb4;border-radius:8px}
+.friend-buttons{display:flex;gap:10px;justify-content:flex-end}.friend-buttons button{min-height:44px}
+#friend-error{font-size:14px;min-height:20px;color:#915448}
+#friend-status{position:fixed;z-index:110;left:50%;top:72px;transform:translateX(-50%);max-width:calc(100vw - 24px);padding:7px 12px;border-radius:8px;background:#173f4a;color:#fff4cf;font-size:13px;box-shadow:0 3px 10px #0002;pointer-events:none}
+#friend-action{position:fixed;inset:0;z-index:105;background:#173744;color:#ecf8ef;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);touch-action:none}
+#friend-action[hidden]{display:none}
+.friend-action-head{min-height:52px;display:flex;align-items:center;gap:12px;padding:4px 12px;background:#20444d}
+.friend-action-head strong{margin-right:auto}.friend-action-head small{font-size:13px}.friend-action-head button{min-height:40px}
+#friend-action button{background:#e4f1ea;color:#173744;border:1px solid #a4c4ba;border-radius:9px}
+#friend-action button.primary{background:#95dfc4;color:#163b3c}
+#friend-action button:disabled{background:#47666e;color:#b4c9c6;border-color:transparent}
+.friend-action-field{position:relative;min-height:0;overflow:hidden}
+#friend-action-canvas{display:block;width:100%;height:100%;touch-action:none}
+.friend-action-scores{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:20px;padding:6px 14px;border-radius:20px;background:#153b47d9;pointer-events:none;white-space:nowrap}
+.friend-action-scores b{color:#83ead6}.friend-action-scores b:last-child{color:#ffb599}
+.friend-action-panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#183c477d;backdrop-filter:blur(2px);z-index:3}
+.friend-action-panel[hidden]{display:none}.friend-action-panel strong{font-size:26px;text-align:center}.friend-action-panel span{font-size:14px}.friend-action-panel button{min-height:48px;min-width:130px}
+.friend-action-controls{display:flex;justify-content:center;gap:10px;padding:8px;background:#20444d}
+.friend-action-controls button{min-height:46px;min-width:0;flex:1;max-width:110px;padding:8px 6px;touch-action:none}
+.friend-ink-pad{position:absolute;bottom:18px;border-radius:50%;width:100px;height:100px;background:#163d469e;border:2px solid #a5d8cf8c;display:grid;place-items:center;touch-action:none;color:#d4f2e9;font-size:13px}
+.friend-ink-pad i{position:absolute;width:34px;height:34px;border-radius:50%;background:#b9eee566;pointer-events:none}
+.friend-ink-pad span{align-self:end;padding-bottom:5px;pointer-events:none}
+#friend-move{left:16px}#friend-aim{right:16px}
+#friend-dive{position:absolute;right:34px;bottom:130px;min-height:46px;touch-action:none}
+.friend-action-mode{overflow:hidden}
+@media(hover:hover) and (pointer:fine){.friend-ink-pad{opacity:.55}}
+@media(max-height:450px){.friend-action-head{min-height:40px;font-size:13px}.friend-action-controls{padding:4px}.friend-action-controls button{min-height:34px}.friend-ink-pad{width:82px;height:82px;bottom:8px}#friend-dive{bottom:96px}}
+
+.friend-ink-lead{position:absolute;z-index:2;top:3.2rem;left:50%;transform:translateX(-50%);padding:.25rem .8rem;border-radius:1rem;background:#183641eb;color:#fff3c5;font-weight:750;pointer-events:none}
+#friend-action-clock.friend-clock-urgent{color:#ffcc80}

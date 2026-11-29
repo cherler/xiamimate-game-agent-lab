@@ -9,7 +9,7 @@ import {initChess as initChessV2,stepChess as stepChessV2} from './chess-v2.mjs'
 export function beginStrategy(game,seed,configs,format=game==='chess'?'glimmer-5':'glimmer-4'){
  if(!['cards','chess'].includes(game))throw Error('未知游戏');
  if(!['glimmer-1','glimmer-2','glimmer-3','glimmer-4','glimmer-5'].includes(format))throw Error('未知规则版本');
- return {state:game==='cards'?(format==='glimmer-1'?initCardsV1:format==='glimmer-2'?initCardsV2:format==='glimmer-3'?initCardsV3:initCards)(seed,configs||undefined):(format==='glimmer-1'?initChessV1(seed):format==='glimmer-4'?initChess(seed,3):format==='glimmer-5'?initChess(seed,4):initChessV2(seed)),record:{format,game,seed,configs:configs||null,actions:[],end:null}};
+ return {state:game==='cards'?(format==='glimmer-1'?initCardsV1:format==='glimmer-2'?initCardsV2:format==='glimmer-3'?initCardsV3:initCards)(seed,configs||undefined):(format==='glimmer-1'?initChessV1(seed):format==='glimmer-4'?initChess(seed,3):format==='glimmer-5'?initChess(seed,4,configs?.friendLeague===true):initChessV2(seed)),record:{format,game,seed,configs:configs||null,actions:[],end:null}};
 }
 export function advanceStrategy(match,actor,action){
  match.state=(match.state.game==='cards'?(match.state.version===1?stepCardsV1:match.state.version===2?stepCardsV2:match.state.version===3?stepCardsV3:stepCards):(match.state.version===1?stepChessV1:match.state.version===2?stepChessV2:stepChess))(match.state,actor,action,{trace:true});match.record.actions.push({actor,action:structuredClone(action)});return match.state;

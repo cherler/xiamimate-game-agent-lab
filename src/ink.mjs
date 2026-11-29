@@ -89,12 +89,12 @@ function move(s,p,a){
   s.shots.push({x:p.x+cos*15,y:p.y+sin*15,vx:cos*720,vy:sin*720,left:R.range,team:p.team,owner:p.id});paintInk(s,p.x,p.y,18,p.team,p);if(p.id===0)event(s,'fire',p.x,p.y,p.team);
  }else if(s.tick-p.lastShot>16&&!hostile)p.ink=Math.min(100,p.ink+(p.swimming?42:9)*R.dt);
 }
-export function stepInk(s,input={},autoplay=false){
+export function stepInk(s,input={},autoplay=false,players=null){
  if(s.winner!==null)return s;
  if (s.jets) s.jets.fill(null);
  s.events=s.events.filter(e=>s.tick-e.tick<36);
  for(const p of s.players){if(p.respawn){p.respawn--;if(!p.respawn){Object.assign(p,spawn(p.team,p.id%4),{hp:100,ink:100,shield:75,angle:p.team?Math.PI:0});p.ai={goal:-1,reload:false,action:null};paintInk(s,p.x,p.y,25,p.team);event(s,'respawn',p.x,p.y,p.team,{target:p.id});}continue;}
-  let a;if(p.id===0&&!autoplay)a=normalizeInkInput(input);else{if(!p.ai.action||(s.tick+p.id)%6===0)p.ai.action=normalizeInkInput(inkBot(s,p));a=p.ai.action;}move(s,p,a);
+  let a;if(players&&Object.hasOwn(players,p.id))a=normalizeInkInput(players[p.id]);else if(p.id===0&&!autoplay)a=normalizeInkInput(input);else{if(!p.ai.action||(s.tick+p.id)%6===0)p.ai.action=normalizeInkInput(inkBot(s,p));a=p.ai.action;}move(s,p,a);
  }
  if (s.version >= 2) resolveJets(s);
  const live=[];for(const b of s.shots){let dead=false;for(let n=0;n<4;n++){const ox=b.x,oy=b.y;b.x+=b.vx*R.dt/4;b.y+=b.vy*R.dt/4;b.left-=6;if(wallAt(s.map,b.x,b.y,2)){paintInk(s,ox,oy,18,b.team,s.players[b.owner]);dead=true;break;}paintInk(s,b.x,b.y,13,b.team,s.players[b.owner]);const hit=s.players.find(p=>p.team!==b.team&&!p.respawn&&Math.hypot(p.x-b.x,p.y-b.y)<R.radius+4);if(hit){hurt(s,hit,R.damage,s.players[b.owner]);paintInk(s,b.x,b.y,25,b.team,s.players[b.owner]);dead=true;break;}if(b.left<=0){paintInk(s,b.x,b.y,26,b.team,s.players[b.owner]);dead=true;break;}}if(!dead)live.push(b);}s.shots=live;

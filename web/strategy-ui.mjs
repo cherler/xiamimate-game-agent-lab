@@ -1,3 +1,4 @@
+import {PeerStrategyRooms} from './peer-strategy-room.mjs';
 import {cardGuidance} from './card-guidance.mjs';
 import {localGameStorage as localStorage,sessionGameStorage as sessionStorage} from './storage.mjs';
 import {CARDS,CARD_LIST,STARTERS,HEROES,PRESETS,KEYWORDS,POWER_ALTERNATIVES} from '../src/catalog.mjs';
@@ -16,6 +17,14 @@ let deckKey='W-swarm',rivalDeck='auto',enemyDeckName='',draftSession=null;
 let cardDifficulty='practice';try{const value=localStorage.getItem('glimmer-card-difficulty');if(['practice','standard','challenge'].includes(value))cardDifficulty=value;}catch{}
 let battleKey='',battleStarted=0,battleTimer=null;
 let presentedState=null,presenting=false,actionHistory=[],queuedSelection=null,suspendedCard=null;
+const usePeerRooms=()=>cap.peerRooms===true && !cap.rooms;
+let joiningFriend=false,peerStatus='',peerDetail='',retryPeer=false;
+const notifyFriend=(type,detail)=>window.dispatchEvent(new CustomEvent('glimmer-friend-'+type,{detail}));
+const peers=new PeerStrategyRooms({onStatus(status,detail){
+ peerStatus=status;peerDetail=detail||'';
+ if(active&&(joiningFriend||room?.transport==='peer'))notifyFriend('status',status==='connected'?'':peerDetail||(status==='waiting'?'等待朋友加入':'正在连接好友'));
+ if(active&&room?.transport==='peer'){if(status==='error'){retryPeer=true;message=peerDetail||'连接已中断';}render();}
+}});
 const me=()=>room?room.actor:0;
 const state=()=>presentedState||(room?view?.state:match?.state);
 const cardInfo=id=>lookupCard(id,state()?.version||4);
@@ -36,7 +45,9 @@ function saveCard(){
  suspendedCard={record:sealStrategy(match),history:actionHistory,faction,deckKey,rivalDeck,cardDifficulty};
  try{localStorage.setItem('glimmer-card-save',JSON.stringify(suspendedCard));}catch{}
 }
-export function closeStrategy(){if(active)saveCard();active=false;cancel();}
+export function closeStrategy(){if(active)saveCard();active=false;cancel();joiningFriend=false;peers.disconnect();}
+window.addEventListener('pagehide',()=>peers.disconnect());
+window.addEventListener('pageshow',e=>{if(e.persisted&&active&&room?.transport==='peer')connectRoom(room,true);});
 window.addEventListener('pagehide',()=>{if(active)saveCard();});
 function resumeCard(){
  try{const saved=suspendedCard||JSON.parse(localStorage.getItem('glimmer-card-save'));if(!saved?.record)return false;
@@ -44,9 +55,11 @@ function resumeCard(){
 }
 export function updateStrategyProviders(providers){cap=providers;if(active)render();}
 export function openStrategy(game,providers={},restore=true){
- cancel();active=true;kind=game;cap=providers;room=null;view=null;recordToWatch=null;message='';lastAI='';
+ peers.disconnect();joiningFriend=false;retryPeer=false;cancel();active=true;kind=game;cap=providers;room=null;view=null;recordToWatch=null;message='';lastAI='';
  const previous=restore&&location.protocol.startsWith('http')?savedRoom():null;
- if(previous&&cap.rooms)connectRoom(previous);else if(!(restore&&game==='cards'&&resumeCard()))singleMatch();
+ if(previous?.transport==='peer'&&usePeerRooms())connectRoom(previous,true);
+ else if(previous&&previous.transport!=='peer'&&cap.rooms)connectRoom(previous);
+ else if(!(restore&&game==='cards'&&resumeCard()))singleMatch();
 }
 function newMatch(){suspendedCard=null;rememberRoom(null);singleMatch();}
 function singleMatch(){
@@ -55,7 +68,7 @@ function singleMatch(){
  match=beginStrategy(kind,seed,kind==='cards'?[config(),{faction:rival.faction,deck:rival.deck}]:undefined);render();pump();
 }
 function flushSelection(){if(queuedSelection&&state()?.phase==='play'&&state().turn===me()&&state().players[me()].hand.some(c=>c.uid===queuedSelection))selected=queuedSelection;queuedSelection=null;}
-const canAct=()=>active&&!busy&&!presenting&&!recordToWatch&&state()?.winner===null;
+const canAct=()=>active&&!joiningFriend&&!busy&&!presenting&&!recordToWatch&&state()?.winner===null&&(room?.transport!=='peer'||peerStatus==='connected'&&!view?.paused);
 function actionForSelection(s){
  if(!s||s.phase!=='play')return [];
  const actions=cardActions(s,me());if(!selected)return [];
@@ -99,7 +112,7 @@ function renderCards(){
  const available=s?cardActions(s,actor):[],done=ownTurn&&!available.some(a=>a.type!=='end'),isUnit=info?.kind==='unit'&&!!selectedHand;
  const status=presenting?'效果结算中':finished?(s.winner===-1?'平局':s.winner===actor?'胜利':'落败'):opening?'起手牌':recordToWatch?'回放':ownTurn?'你的回合':'对手回合';
  function slots(side){const units=s.players[side].board,ours=side===actor;return units.map(u=>unitCard(u,side)).join('')+Array.from({length:5-units.length},(_,i)=>{const ready=ours&&i===0&&isUnit&&!!noTarget&&canAct();return `<${ready?'button':'div'} class="board-slot ${ready?'drop-ready':''} ${ours&&i===0&&ownTurn&&!selected&&available.some(a=>a.type==='play'&&cardInfo(p.hand.find(c=>c.uid===a.uid)?.cardId)?.kind==='unit')?'empty-ready':''}" ${ready?'data-drop="unit" id="card-play" aria-label="放入战场"':''}>${ready?`<span class="summon-ghost">${portrait(info.id)}${statIcons(info.attack,info.health)}</span>${glyph('plus')}`:glyph(ours?'plus':'shield')}</${ready?'button':'div'}>`;}).join('');}
- root().innerHTML=`<div class="card-topbar"><h1>微光牌局</h1>${!room&&!recordToWatch&&opponent==='rule'?`<span class="card-level-tag">${{practice:'练习对手',standard:'标准对手',challenge:'挑战对手'}[cardDifficulty]}</span>`:''}<div class="deck-selects"><select id="card-faction" aria-label="你的阵营" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${Object.entries(HEROES).map(([id,h])=>`<option value="${id}" ${shownFaction===id?'selected':''}>${h.faction}</option>`).join('')}</select><select id="card-preset" aria-label="卡组" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${room||recordToWatch?`<option selected>${recordToWatch?'回放卡组':'好友局卡组'}</option>`:''}${PRESETS.filter(d=>d.faction===shownFaction).map(d=>`<option value="${d.id}" ${!room&&!recordToWatch&&deckKey===d.id?'selected':''}>${d.name}</option>`).join('')}<option value="custom" ${!room&&!recordToWatch&&deckKey==='custom'?'selected':''}>我的自组卡牌</option>${savedDraft()?`<option value="draft" ${!room&&!recordToWatch&&deckKey==='draft'?'selected':''}>我的轮抽卡组</option>`:''}</select></div><div class="card-toolbar">${cap.rooms&&!room?'<button class="quiet" id="card-friends">好友对战</button>':''}<button class="quiet" id="card-library">${glyph('cards')}<span>图鉴</span></button><button class="quiet" id="card-draft" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${glyph('swap')}<span>轮抽</span></button><button class="quiet" id="card-settings" aria-label="卡组与对战设置">${glyph('gear')}</button></div></div>
+ root().innerHTML=`<div class="card-topbar"><h1>微光牌局</h1>${!room&&!recordToWatch&&opponent==='rule'?`<span class="card-level-tag">${{practice:'练习对手',standard:'标准对手',challenge:'挑战对手'}[cardDifficulty]}</span>`:''}<div class="deck-selects"><select id="card-faction" aria-label="你的阵营" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${Object.entries(HEROES).map(([id,h])=>`<option value="${id}" ${shownFaction===id?'selected':''}>${h.faction}</option>`).join('')}</select><select id="card-preset" aria-label="卡组" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${room||recordToWatch?`<option selected>${recordToWatch?'回放卡组':'好友局卡组'}</option>`:''}${PRESETS.filter(d=>d.faction===shownFaction).map(d=>`<option value="${d.id}" ${!room&&!recordToWatch&&deckKey===d.id?'selected':''}>${d.name}</option>`).join('')}<option value="custom" ${!room&&!recordToWatch&&deckKey==='custom'?'selected':''}>我的自组卡牌</option>${savedDraft()?`<option value="draft" ${!room&&!recordToWatch&&deckKey==='draft'?'selected':''}>我的轮抽卡组</option>`:''}</select></div><div class="card-toolbar">${(cap.rooms||usePeerRooms())&&!room?'<button class="quiet" id="card-friends">好友对战</button>':''}<button class="quiet" id="card-library">${glyph('cards')}<span>图鉴</span></button><button class="quiet" id="card-draft" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${glyph('swap')}<span>轮抽</span></button><button class="quiet" id="card-settings" aria-label="卡组与对战设置">${glyph('gear')}</button></div></div>
  ${timelineHTML(actionHistory,actor)}<section class="card-table visual-table ${ownTurn?'your-turn':'their-turn'} ${opening?'opening-table':''} ${selected?'has-selection':''}" aria-label="卡牌战场">
  ${s?`${heroHTML(s,1-actor)}<div class="battle-row enemy-row">${slots(1-actor)}</div>
  <div class="table-divider"><span class="round-medallion">${glyph('sun')}<b>${Math.max(p.turns,enemy.turns)||1}</b></span><span class="turn-indicator" role="status">${glyph(opening?'cards':ownTurn?'sun':'moon')}${status}${!ownTurn&&!opening&&!finished?'<i class="thinking-dots">•••</i>':''}</span><div class="turn-actions">${s.version>=4&&selectedHand&&!opening&&available.some(a=>a.type==='cycle'&&a.uid===selected)?`<button id="card-cycle" class="table-small card-cycle" aria-label="调度所选手牌，消耗 1 能量，换抽 1 张" title="1 能量：手牌放回牌库底，换抽一张" ${canAct()&&available.some(a=>a.type==='cycle'&&a.uid===selected)?'':'disabled'}>${glyph('swap')}<span>调度</span> <b>1 ${glyph('gem')}</b></button>`:''}${selected?`<button id="card-cancel" class="table-small" aria-label="取消选择">${glyph('cross')}</button>${info?`<button id="card-inspect" class="table-small" aria-label="查看所选卡牌">${glyph('eye')}</button>`:''}`:''}${opening?`<button class="turn-button opening-start" id="card-keep" ${!canAct()||s.kept[actor]?'disabled':''}>${glyph('arrow')}<b>${s.kept[actor]?'等待':'开局'}</b>${mulligan.size?`<span>${glyph('swap')}${mulligan.size}</span>`:''}</button>`:`<button class="turn-button ${done?'turn-complete':''}" id="card-end" ${!canAct()||!ownTurn||finished?'disabled':''}>${glyph(done?'check':'arrow')}<b>结束回合</b></button>`}</div></div>
@@ -110,7 +123,7 @@ function renderCards(){
  ${finished?`<div class="table-result">${glyph(s.winner===actor?'spark':'moon')}<strong>${status}</strong><small>最后行动</small><div class="card-finish-recap">${actionHistory.slice(-3).map(e=>{const src=sourceInfo(e.focus);return `<button data-action-history="${e.seq}">${portrait(src.art)}<span>${e.focus.actor===actor?'你':'对手'} · ${escape(src.name)}</span></button>`;}).join('')}</div><button class="primary" id="card-again">再来一局</button></div>`:''}
  `:`<div class="waiting-room"><strong>${escape(room?.code||'')}</strong>${glyph('cards')}<span>等待朋友加入</span><button class="secondary" id="card-leave">返回单人</button></div>`}
  <svg class="table-aim" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="8 6"/><circle r="10" fill="none" stroke="currentColor" stroke-width="3"/></svg></section>
- ${message?`<div class="table-error" role="status">${escape(message)}</div>`:''}${room?'<div class="room-controls table-room-clock"><span>房间 '+escape(room.code)+'</span></div>':opponent==='laya'&&lastAI.startsWith('规则接手')?'<div class="model-fallback" role="status">规则接手</div>':''}<dialog id="deck-dialog" aria-label="卡牌与组卡"></dialog>`;
+ ${message?`<div class="table-error" role="status">${escape(message)} ${retryPeer?'<button class="quiet" id="card-reconnect">重新连接</button>':''}</div>`:''}${room?'<div class="room-controls table-room-clock"><span>房间 '+escape(room.code)+'</span></div>':opponent==='laya'&&lastAI.startsWith('规则接手')?'<div class="model-fallback" role="status">规则接手</div>':''}<dialog id="deck-dialog" aria-label="卡牌与组卡"></dialog>`;
  if(root().querySelector('.hand'))root().querySelector('.hand').scrollLeft=handScroll;
  root().querySelectorAll('[data-hand]').forEach(b=>b.onclick=e=>{if(recordToWatch)return;const id=b.dataset.hand;if(busy){if(!opening&&s.turn===actor){queuedSelection=id;root().querySelectorAll('.hand-card.queued').forEach(n=>n.classList.remove('queued'));b.classList.add('queued');}return;}if(opening){if(s.kept[actor])return;mulligan.has(id)?mulligan.delete(id):mulligan.add(id);}else selected=selected===id?null:id;render();if(!opening&&e.detail===0)root().querySelector('.drop-ready,.targetable,[data-choice]')?.focus({preventScroll:true});});
  root().querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>{const a=actionForSelection(s).find(a=>a.target===b.dataset.unit);if(a&&canAct())apply(a);else if(b.classList.contains('can-attack')){selected=selected===b.dataset.unit?null:b.dataset.unit;render();}else inspectCard(s.players.flatMap(p=>p.board).find(u=>u.uid===b.dataset.unit));});
@@ -122,7 +135,7 @@ function renderCards(){
  bind('card-power',()=>{const options=cardActions(s,actor).filter(a=>a.type==='power'&&!a.mode);if(options.length===1&&options[0].target===null)apply(options[0]);else{selected=selected==='power'?null:'power';render();}});
  bind('card-cancel',()=>{selected=null;render();});bind('card-inspect',()=>inspectCard(selectedUnit||selectedHand));bind('card-again',()=>room?leaveCardRoom():newMatch());bind('card-leave',leaveCardRoom);
  bind('card-faction',e=>{faction=e.target.value;deckKey=PRESETS.find(d=>d.faction===faction).id;newMatch();},'change');bind('card-preset',e=>{deckKey=e.target.value;newMatch();},'change');
- bind('card-friends',()=>cardSettings(true));bind('card-library',()=>editDeck(false));bind('card-draft',startDraft);bind('card-settings',()=>cardSettings());
+ bind('card-reconnect',()=>connectRoom(room,true));bind('card-friends',()=>cardSettings(true));bind('card-library',()=>editDeck(false));bind('card-draft',startDraft);bind('card-settings',()=>cardSettings());
  root().querySelectorAll('[data-action-history]').forEach(b=>b.onclick=()=>showActionHistory(Number(b.dataset.actionHistory)));
  bindTableGestures(root(),{select:id=>{selected=id;render();},actions:()=>actionForSelection(state()),act:apply});
  const hand=root().querySelector('.hand'),picked=hand?.querySelector('.chosen:not(.opening-card)');if(picked){const a=hand.getBoundingClientRect(),b=picked.getBoundingClientRect();if(b.left<a.left)hand.scrollLeft-=a.left-b.left+5;else if(b.right>a.right)hand.scrollLeft+=b.right-a.right+5;}
@@ -134,9 +147,9 @@ function inspectCard(value){
 }
 function friendRoomSettings(){
  if(room)return '<p>房间 '+escape(room.code)+'</p>';
- if(!cap.rooms)return '<p>同一 Wi-Fi 内打开主机的好友局入口即可联机。</p><button class="secondary" id="room-create" disabled>需要房间服务</button>';
+ if(!cap.rooms&&!usePeerRooms())return '<p>同一 Wi-Fi 内打开主机的好友局入口即可联机。</p><button class="secondary" id="room-create" disabled>需要房间服务</button>';
  return `<form id="friend-match"><label for="room-code">两人输入同一房号</label><div class="room-join">
-   <input id="room-code" inputmode="numeric" maxlength="6" pattern="[A-Fa-f0-9]{6}" required autocomplete="off" placeholder="六位数字" aria-label="房间码">
+   <input id="room-code" inputmode="numeric" maxlength="6" pattern="${usePeerRooms()?'[0-9]{6}':'[A-Fa-f0-9]{6}'}" required autocomplete="off" placeholder="六位数字" aria-label="房间码">
    <button class="secondary" id="room-join" type="submit">进入房间</button>
   </div></form><button class="quiet" id="room-create">随机建房</button>`;
 }
@@ -152,13 +165,13 @@ function cardSettings(focusRoom=false){
  bind('card-rival',e=>{rivalDeck=e.target.value;close();newMatch();},'change');bind('card-opponent',e=>{opponent=e.target.value;close();newMatch();},'change');
  bind('card-difficulty',e=>{cardDifficulty=e.target.value;try{localStorage.setItem('glimmer-card-difficulty',cardDifficulty);}catch{}close();newMatch();},'change');
  bind('card-new',()=>{close();if(room)leaveCardRoom();else newMatch();});bind('deck-edit',()=>{dialog.onclose=null;dialog.close();editDeck(true);});bind('card-export',exportRecord);
- bind('room-create',()=>{enterTable();enterRoom(false);});
+ bind('room-create',()=>{enterTable();if(usePeerRooms())matchFriend(String(freshSeed()%1_000_000).padStart(6,'0')).catch(()=>{});else enterRoom(false);});
  bind('friend-match',e=>{
   e.preventDefault();
   const code=dialog.querySelector('#room-code').value.trim().toUpperCase();
   enterTable();
-  if(/^\d{6}$/.test(code))matchFriend(code);
-  else enterRoom(true,code);
+  if(/^\d{6}$/.test(code))matchFriend(code).catch(()=>{});
+  else if(!usePeerRooms())enterRoom(true,code);
  },'submit');
  dialog.showModal();
  if(focusRoom)dialog.querySelector('#room-code')?.focus();
@@ -170,6 +183,10 @@ function updateRoomClock(){
  const box=root().querySelector('.room-controls');if(!room||!box)return;
  let clock=box.querySelector('#room-clock');if(!clock){clock=document.createElement('p');clock.id='room-clock';box.append(clock);}
  const s=state(),seconds=Math.max(0,Math.ceil((view?.deadline-view?.now)/1000));
+ if(room.transport==='peer' && (view?.paused || peerStatus!=='connected')){
+  clock.textContent=peerDetail || (s?'等待好友重新连接':'等待朋友加入');
+  return;
+ }
  clock.textContent=!s?'加入后开始计时':s.winner!==null?'对局已结束':(kind==='cards'?(s.phase==='mulligan'?'确认起手':s.turn===me()?'你的回合':'对方回合'):s.phase==='battle'?'自动战斗':'准备阶段')+' · 剩余 '+seconds+' 秒';
 }
 function rememberAction(entry){if(worthRemembering(entry)&&!actionHistory.some(e=>e.seq===entry.seq)){actionHistory.push(entry);actionHistory=actionHistory.slice(-24);}}
@@ -233,22 +250,38 @@ function seatFor(code){
  try{sessionStorage.setItem('cards-room-pending',JSON.stringify(pendingSeat));}catch{}
  return pendingSeat.token;
 }
+export function openCardFriendSettings(){if(active&&kind==='cards')cardSettings(true);}
+export function startCardFriend(code){
+ if(room?.code===code)return Promise.resolve(room);
+ if(!active||kind!=='cards'||room||joiningFriend||!/^\d{6}$/.test(code))throw Error('请先退出当前房间');
+ return matchFriend(code);
+}
+export const closeCardFriend=()=>leaveCardRoom();
+
 async function matchFriend(code){
+ if(joiningFriend||room)return;
  const gen=generation,credential=seatFor(code);
+ joiningFriend=true;message='正在连接房间…';render();
  try{
-  const response=await fetch('/api/card-match',{
-   method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+credential},
-   signal:AbortSignal.timeout(5000),body:JSON.stringify({code,...config()})
-  });
-  const seat=await response.json();
-  if(gen!==generation)return;
-  if(!response.ok)throw Error(seat.error||'房间无法连接');
+  let seat;
+  if(usePeerRooms())seat=await peers.matchFriend(code,config(),credential);
+  else{
+   const response=await fetch('/api/card-match',{
+    method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+credential},
+    signal:AbortSignal.timeout(5000),body:JSON.stringify({code,...config()})
+   });
+   seat=await response.json();
+   if(!response.ok)throw Error(seat.error||'房间无法连接');
+  }
+  if(gen!==generation)throw Error('已取消连接');
+  joiningFriend=false;
   saveCard();
   connectRoom(seat);
   pendingSeat=null;
   try{sessionStorage.removeItem('cards-room-pending');}catch{}
  }catch(error){
-  if(gen===generation){message=error.message;render();}
+  if(gen===generation){joiningFriend=false;message=error.message;render();}
+  throw error;
  }
 }
 async function leaveCardRoom(){
@@ -257,12 +290,14 @@ async function leaveCardRoom(){
  try{
   await roomRequest('leave','POST',{});
  }catch(error){
-  if(!['房间已关闭','房间凭据无效'].includes(error.message)){
+  if(leaving.transport!=='peer' && !['房间已关闭','房间凭据无效'].includes(error.message)){
    if(active&&room===leaving){message='退出未成功，请重试';render();}
    return;
   }
  }
  if(!active||room!==leaving)return;
+ if(leaving.transport==='peer')peers.disconnect(true);
+ notifyFriend('room',null);notifyFriend('status','');
  rememberRoom(null);
  openStrategy('cards',cap);
 }
@@ -273,25 +308,35 @@ async function enterRoom(join,roomCode){
  try{const r=await fetch(join?'/api/rooms/'+code+'/join':'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({game:kind,...config()})});const data=await r.json();if(gen!==generation)return;if(!r.ok)throw Error(data.error||'房间无法连接');saveCard();connectRoom(data);}
  catch(e){if(gen===generation){message=e.message;render();}}
 }
-function connectRoom(data){
+function connectRoom(data,restorePeer=false){
+ retryPeer=false;
+ notifyFriend('room',{game:kind,code:data.code});
  cancel();room=data;rememberRoom(data);recordToWatch=null;selected=null;mulligan.clear();view=null;message='正在连接房间…';render();
  const gen=generation;let pending=false,connectionError=true;
  async function refreshRoom(){
   if(pending||busy||presenting||gen!==generation)return;pending=true;
-  try{const next=await roomRequest('');if(gen!==generation||busy||presenting||next.state?.seq<view?.state?.seq)return;const changed=connectionError||next.state?.seq!==view?.state?.seq||next.waiting!==view?.waiting;
+  try{const next=await roomRequest('', 'GET', data.transport==='peer'?{since:view?.state?.seq}:undefined);if(gen!==generation||busy||presenting||next.state?.seq<view?.state?.seq)return;const changed=connectionError||next.state?.seq!==view?.state?.seq||next.waiting!==view?.waiting||next.paused!==view?.paused;
    const before=view?.state;if(connectionError){message='';connectionError=false;}
    if(changed&&kind==='cards'){busy=true;try{await receiveCardRoom(next,before,gen);}finally{if(gen===generation){busy=false;flushSelection();saveCard();render();}}}else{view=next;if(changed)render();else updateRoomClock();}
   }catch(e){
    if(gen===generation){
     if(e.message==='房间已关闭'||e.message==='房间凭据无效'){
+     if(data.transport==='peer')peers.disconnect(true);
+     notifyFriend('room',null);notifyFriend('status','');
      rememberRoom(null);openStrategy(kind,cap);message='好友房已关闭';render();
-    }else{connectionError=true;message='连接中断，正在重连';render();}
+    }else{connectionError=true;message=retryPeer&&peerDetail?peerDetail:'连接中断，正在重连';render();}
    }
   }finally{pending=false;}
  }
- refreshRoom();poll=setInterval(refreshRoom,700);
+ function startPolling(){if(gen===generation){refreshRoom();poll=setInterval(refreshRoom,700);}}
+ if(!restorePeer){startPolling();return;}
+ peers.resume(data).then(startPolling).catch(error=>{
+  if(gen===generation){retryPeer=true;message=error.message;render();}
+ });
 }
-async function roomRequest(suffix,method='GET',body){const auth=room;const r=await fetch('/api/rooms/'+auth.code+(suffix?'/'+suffix:''),{method,signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+auth.token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(data.error||'连接失败');return data;}
+async function roomRequest(suffix,method='GET',body){const auth=room;
+ if(auth.transport==='peer')return peers.request(auth,suffix,body);
+ const r=await fetch('/api/rooms/'+auth.code+(suffix?'/'+suffix:''),{method,signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+auth.token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(data.error||'连接失败');return data;}
 async function exportRecord(){try{const rec=room?await roomRequest('replay'):recordToWatch||sealStrategy(match);const url=URL.createObjectURL(new Blob([JSON.stringify(rec)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='glimmer-'+rec.game+'-'+rec.seed+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message=e.message;render();}}
 export function watchStrategy(record,providers={}){
  replayStrategy(record);openStrategy(record.game,providers,false);cancel();recordToWatch=record;match=beginStrategy(record.game,record.seed,record.configs,record.format);let index=0;render();

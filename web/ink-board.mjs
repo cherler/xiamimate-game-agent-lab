@@ -52,12 +52,12 @@ function makeInkTiles() {
   };
 }
 
-function drawJets(ctx, state, reducedMotion) {
+function drawJets(ctx, state, reducedMotion, playerId) {
   // Draw behind the player rings and cover. Width, endpoints and occlusion
   // follow the actual three simulated spray lanes for this frame.
   const phase = reducedMotion ? 0 : state.tick * .44;
   const activeJets = state.jets.filter(Boolean);
-  for (const jet of activeJets.sort((a,b) => Number(a.owner === 0) - Number(b.owner === 0))) {
+  for (const jet of activeJets.sort((a,b) => Number(a.owner === playerId) - Number(b.owner === playerId))) {
     const [left, centre, right] = jet.lanes;
     const hue = INK_COLORS[jet.team];
     const highlight = jet.team ? '#ffd5b4' : '#b7ffdf';
@@ -68,7 +68,7 @@ function drawJets(ctx, state, reducedMotion) {
     gradient.addColorStop(1, hue+'99');
     ctx.save();
     ctx.fillStyle = gradient;
-    ctx.globalAlpha = jet.owner === 0 ? .96 : .76;
+    ctx.globalAlpha = jet.owner === playerId ? .96 : .76;
     ctx.beginPath();
     ctx.moveTo(jet.x,jet.y);
     const streamEdge = (end, side, reverse) => {
@@ -95,7 +95,7 @@ function drawJets(ctx, state, reducedMotion) {
         const t=i/16, wobble=Math.sin(t*12-phase+jet.owner)*t*3.5;
         ctx.lineTo(jet.x+t*dx+nx*wobble,jet.y+t*dy+ny*wobble);
       }
-      ctx.lineWidth = jet.owner === 0 ? 3.6 : 2.6;
+      ctx.lineWidth = jet.owner === playerId ? 3.6 : 2.6;
       ctx.strokeStyle = highlight; ctx.stroke();
     }
     // Impact specks stay at the contact surface; they never travel as bullets.
@@ -138,7 +138,7 @@ function drawMyHit(ctx, event, age) {
   ctx.stroke(); ctx.restore();
 }
 
-export function createInkRenderer(canvas){
+export function createInkRenderer(canvas,playerId=0){
  const c=canvas.getContext('2d'),floor=document.createElement('canvas');floor.width=R.width;floor.height=R.height;const f=floor.getContext('2d');let previousFloor = null, previousPaintVersion = -1, view;
  const tile = makeInkTiles();
  const paintCodes = new Int16Array(76*46);
@@ -167,18 +167,18 @@ export function createInkRenderer(canvas){
   c.strokeStyle='#213d491b';c.lineWidth=1;for(let x=0;x<=R.width;x+=36){c.beginPath();c.moveTo(x,0);c.lineTo(x,R.height);c.stroke();}for(let y=0;y<=R.height;y+=36){c.beginPath();c.moveTo(0,y);c.lineTo(R.width,y);c.stroke();}
   // Broad lanes and protected launch markings remain visible beneath the ink.
   for(let team=0;team<2;team++){const x=team?828:72;c.strokeStyle=edges[team];c.lineWidth=3;c.setLineDash([7,7]);c.strokeRect(x-34,184,68,176);c.setLineDash([]);c.fillStyle=edges[team];c.globalAlpha=.28;for(let y=196;y<350;y+=14)c.fillRect(x-26,y,52,3);c.globalAlpha=1;}
-  if (s.jets) drawJets(c,s,reducedMotion);
+  if (s.jets) drawJets(c,s,reducedMotion,playerId);
   for(const [x,y,w,h] of INK_MAPS[s.map].walls){c.fillStyle='#18344266';c.fillRect(x+5,y+7,w,h);c.fillStyle='#607c83';c.fillRect(x,y,w,h);c.fillStyle='#91a6a7';c.fillRect(x+3,y+3,w-6,h-10);c.fillStyle='#b8c7bf';c.fillRect(x+7,y+7,w-14,4);c.strokeStyle='#3c5d68';c.lineWidth=2;c.strokeRect(x+9,y+13,w-18,h-25);c.fillStyle='#d6bf78';for(let i=8;i<w-8;i+=20)c.fillRect(x+i,y+h-9,10,4);}
-  const me=s.players[0];if(!me.respawn && !s.jets?.[0] && !me.swimming){const angle=aim??me.angle,dx=Math.cos(angle),dy=Math.sin(angle);c.strokeStyle=me.ink<4?'#ffdf99':'#ffffff99';c.lineWidth=2;c.setLineDash([3,7]);c.beginPath();c.moveTo(me.x+dx*23,me.y+dy*23);c.lineTo(me.x+dx*85,me.y+dy*85);c.stroke();c.setLineDash([]);}
+  const me=s.players[playerId];if(!me.respawn && !s.jets?.[playerId] && !me.swimming){const angle=aim??me.angle,dx=Math.cos(angle),dy=Math.sin(angle);c.strokeStyle=me.ink<4?'#ffdf99':'#ffffff99';c.lineWidth=2;c.setLineDash([3,7]);c.beginPath();c.moveTo(me.x+dx*23,me.y+dy*23);c.lineTo(me.x+dx*85,me.y+dy*85);c.stroke();c.setLineDash([]);}
   for(const b of s.jets ? [] : s.shots){c.strokeStyle=edges[b.team];c.lineWidth=8;c.lineCap='round';c.beginPath();c.moveTo(b.x-b.vx*.012,b.y-b.vy*.012);c.lineTo(b.x,b.y);c.stroke();circle(c,b.x,b.y,4.4,INK_COLORS[b.team]);circle(c,b.x-1,b.y-1,1.8,'#fff3da');}
-  for(const p of s.players){if(p.respawn)continue;const prior=previous?.players[p.id],lerp=prior&&!prior.respawn&&Math.hypot(p.x-prior.x,p.y-prior.y)<40;const x=lerp?prior.x+(p.x-prior.x)*alpha:p.x,y=lerp?prior.y+(p.y-prior.y)*alpha:p.y;const a=p.id===0&&aim!==null?aim:p.angle;
+  for(const p of s.players){if(p.respawn)continue;const prior=previous?.players[p.id],lerp=prior&&!prior.respawn&&Math.hypot(p.x-prior.x,p.y-prior.y)<40;const x=lerp?prior.x+(p.x-prior.x)*alpha:p.x,y=lerp?prior.y+(p.y-prior.y)*alpha:p.y;const a=p.id===playerId&&aim!==null?aim:p.angle;
    c.save();c.translate(x,y);if(p.shield){c.strokeStyle='#fffbd0';c.lineWidth=2;c.beginPath();c.arc(0,0,22,0,Math.PI*2);c.stroke();}
-   if(p.swimming){if(p.team===1&&Math.hypot(p.x-me.x,p.y-me.y)>85)c.globalAlpha=.22;c.strokeStyle=edges[p.team];c.lineWidth=2;for(let j=0;j<2;j++){c.beginPath();c.ellipse(0,0,13+j*5,7+j*4,a,0,Math.PI*2);c.stroke();}circle(c,Math.cos(a)*4,Math.sin(a)*4,4,'#faffee');}
+   if(p.swimming){if(p.team!==me.team&&Math.hypot(p.x-me.x,p.y-me.y)>85)c.globalAlpha=.22;c.strokeStyle=edges[p.team];c.lineWidth=2;for(let j=0;j<2;j++){c.beginPath();c.ellipse(0,0,13+j*5,7+j*4,a,0,Math.PI*2);c.stroke();}circle(c,Math.cos(a)*4,Math.sin(a)*4,4,'#faffee');}
    else{circle(c,2,4,15,'#17364355');c.rotate(a);c.fillStyle='#173944';c.fillRect(5,-5,23,10);c.fillStyle=INK_COLORS[p.team];c.fillRect(13,-3,16,6);circle(c,0,0,14,edges[p.team]);circle(c,-1,-1,11.5,INK_COLORS[p.team]);circle(c,-3,-4,4,'#ffffff55');c.fillStyle='#fff5d7';c.fillRect(3,-8,5,16);c.rotate(-a);}
-   if(p.id===0){c.strokeStyle='#163940';c.lineWidth=6;c.beginPath();c.arc(0,0,18,0,Math.PI*2);c.stroke();c.strokeStyle='#fff9d5';c.lineWidth=3;c.beginPath();c.arc(0,0,18,0,Math.PI*2);c.stroke();c.save();if(view.turn)c.rotate(Math.PI/2);drawMyInkGauge(c,p);c.fillStyle='#fff2b7';c.strokeStyle='#173842';c.lineWidth=2.5;c.beginPath();c.moveTo(-6,-32);c.lineTo(6,-32);c.lineTo(0,-22);c.closePath();c.stroke();c.fill();c.restore();}
-   if(p.hp<100 && (p.id!==0 || p.ink>30&&!p.refilling)){c.save();if(view.turn)c.rotate(Math.PI/2);c.fillStyle='#173743';c.fillRect(-15,21,30,4);c.fillStyle=p.hp<35?'#ffe0a6':'#fffbdc';c.fillRect(-15,21,30*p.hp/100,4);c.restore();}c.restore();
+   if(p.id===playerId){c.strokeStyle='#163940';c.lineWidth=6;c.beginPath();c.arc(0,0,18,0,Math.PI*2);c.stroke();c.strokeStyle='#fff9d5';c.lineWidth=3;c.beginPath();c.arc(0,0,18,0,Math.PI*2);c.stroke();c.save();if(view.turn)c.rotate(Math.PI/2);drawMyInkGauge(c,p);c.fillStyle='#fff2b7';c.strokeStyle='#173842';c.lineWidth=2.5;c.beginPath();c.moveTo(-6,-32);c.lineTo(6,-32);c.lineTo(0,-22);c.closePath();c.stroke();c.fill();c.restore();}
+   if(p.hp<100 && (p.id!==playerId || p.ink>30&&!p.refilling)){c.save();if(view.turn)c.rotate(Math.PI/2);c.fillStyle='#173743';c.fillRect(-15,21,30,4);c.fillStyle=p.hp<35?'#ffe0a6':'#fffbdc';c.fillRect(-15,21,30*p.hp/100,4);c.restore();}c.restore();
   }
-  for(const e of s.events){const age=(s.tick-e.tick)*R.dt;if(!['splat','hit','respawn'].includes(e.type)||age>.8)continue;if(s.jets && e.type==='hit' && (age>.19 || e.by!==0&&e.target!==0))continue;const size=e.type==='splat'?40:18;c.globalAlpha=Math.max(0,1-age/.8);if(e.by===0&&(e.type==='hit'||e.type==='splat'))drawMyHit(c,e,age);c.strokeStyle=e.type==='hit'?'#fff9e2':INK_COLORS[Math.max(0,e.team)];c.lineWidth=e.type==='splat'?5:2;c.beginPath();c.arc(e.x,e.y,size*(.3+age),0,Math.PI*2);c.stroke();if(e.type==='splat')for(let n=0;n<9;n++){const a=n*Math.PI*2/9;circle(c,e.x+Math.cos(a)*size*age*2,e.y+Math.sin(a)*size*age*2,4*(1-age),INK_COLORS[e.team]);}c.globalAlpha=1;}
+  for(const e of s.events){const age=(s.tick-e.tick)*R.dt;if(!['splat','hit','respawn'].includes(e.type)||age>.8)continue;if(s.jets && e.type==='hit' && (age>.19 || e.by!==playerId&&e.target!==playerId))continue;const size=e.type==='splat'?40:18;c.globalAlpha=Math.max(0,1-age/.8);if(e.by===playerId&&(e.type==='hit'||e.type==='splat'))drawMyHit(c,e,age);c.strokeStyle=e.type==='hit'?'#fff9e2':INK_COLORS[Math.max(0,e.team)];c.lineWidth=e.type==='splat'?5:2;c.beginPath();c.arc(e.x,e.y,size*(.3+age),0,Math.PI*2);c.stroke();if(e.type==='splat')for(let n=0;n<9;n++){const a=n*Math.PI*2/9;circle(c,e.x+Math.cos(a)*size*age*2,e.y+Math.sin(a)*size*age*2,4*(1-age),INK_COLORS[e.team]);}c.globalAlpha=1;}
   c.restore();if(me.hp<40&&!me.respawn){c.strokeStyle='#ff795b88';c.lineWidth=8;c.strokeRect(4,4,width-8,height-8);}return view;
  }
  return {draw,get view(){return view;}};

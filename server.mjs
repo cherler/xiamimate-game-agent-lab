@@ -41,12 +41,21 @@ const server=http.createServer(async(req,res)=>{
   if(req.url==='/api/rooms'&&req.method==='POST'){
     try{const body=await readRequest(req);json(res,200,rooms.create(body.game,body));}catch(e){json(res,400,{error:e.message});}return;
   }
-  const route=req.url.match(/^\/api\/rooms\/([A-F0-9]{6})(?:\/(join|action|replay))?$/);
+  if(req.url==='/api/card-match'&&req.method==='POST'){
+    try{
+      const body=await readRequest(req);
+      const seatToken=req.headers.authorization?.replace(/^Bearer /,'');
+      json(res,200,rooms.matchCards(body.code,body,seatToken));
+    }catch(e){json(res,400,{error:e.message});}
+    return;
+  }
+  const route=req.url.match(/^\/api\/rooms\/([A-F0-9]{6})(?:\/(join|action|replay|leave))?$/);
   if(route){
     const [,code,action]=route,auth=req.headers.authorization?.replace(/^Bearer /,'');
     try{
       if(action==='join'&&req.method==='POST')json(res,200,rooms.join(code,await readRequest(req)));
       else if(action==='action'&&req.method==='POST'){const b=await readRequest(req);json(res,200,rooms.act(code,auth,b.seq,b.action));}
+      else if(action==='leave'&&req.method==='POST')json(res,200,rooms.leave(code,auth));
       else if(action==='replay'&&req.method==='GET')json(res,200,rooms.replay(code,auth));
       else if(!action&&req.method==='GET')json(res,200,rooms.view(code,auth));
       else json(res,405,{error:'method not supported'});

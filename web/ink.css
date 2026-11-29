@@ -18,3 +18,12 @@ body.touch-screen:not(.screen-wide) .ink-pocket{top:10px;bottom:auto!important;f
 body.touch-screen:not(.screen-wide) .ink-toast{top:48px}
 body.touch-screen.screen-wide .ink-pocket{left:12px;top:12px;bottom:auto;transform:none}
 #ink button:focus-visible,#ink-board:focus-visible{outline:3px solid #fff0b9;outline-offset:-3px}
+.ink-stick[data-held] { border-color: #dffff1; background: #184d51c9; }
+.ink-dive.ink-low { border-color: #ffc77e; color: #ffdfaa; }
+.ink-dive[aria-pressed=true] { color: #fff6d8; }
+#ink-spray-label[hidden] { display:none!important; }
+#ink-lobby-map {
+  width:auto; min-height:44px; padding:6px 8px; margin-right:10px;
+  border:1px solid #e4f3dd8a; border-radius:8px; background:#1b3a43;
+  color:#f7f6df; font:inherit; font-weight:650; cursor:pointer;
+}

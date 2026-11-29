@@ -61,5 +61,6 @@
   },
   "dependencies": {
     "peerjs": "^1.5.5"
-  }
+  },
+  "license": "PolyForm-Noncommercial-1.0.0"
 }

@@ -13,6 +13,8 @@ const html=shell.replace('<script>/* ARENA_SCRIPT */</script>', '<script>globalT
   .replace('/* ARENA_SCRIPT */',()=>script.outputFiles.find(f=>f.path.endsWith('.js')).text.replace(/<\/script/gi,'<\\/script'));
 await fs.mkdir(directory,{recursive:true});await fs.writeFile(path.join(directory,'index.html'),html);
 const published=['index.html'];
+for(const name of ['LICENSE','NOTICE','LICENSING.md']){await fs.copyFile(path.join(project,name),path.join(directory,name));published.push(name);}
+
 if(staticDemo){await fs.writeFile(path.join(directory,'.nojekyll'),'');published.push('.nojekyll');for(const file of script.outputFiles.filter(f=>!f.path.endsWith('.js'))){const name=path.relative(directory,file.path);await fs.mkdir(path.dirname(file.path),{recursive:true});await fs.writeFile(file.path,file.contents);published.push(name);}}
 await fs.writeFile(path.join(directory,'.build-files.json'),JSON.stringify(published));
 console.log('Built offline and local play:',Buffer.byteLength(html),'bytes');

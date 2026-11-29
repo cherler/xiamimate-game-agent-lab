@@ -68,7 +68,7 @@ async function reveal(root,source,actor,{trigger=false,pace=1,token}={}){
  const node=document.createElement('div');node.className=`spell-reveal ${trigger?'trigger-reveal':''} ${source.actor===actor?'by-you':'by-rival'}`;node.dataset.sourceCard=source.cardId||source.kind;node.setAttribute('role','status');
  node.innerHTML=`<div class="reveal-owner">${source.actor===actor?'你':'对手'}${source.trigger?' · '+source.trigger:source.kind==='power'?' · 英雄技能':''}</div><article class="revealed-card ${info.theme}">${info.cost!==null?`<span class="mana-orb">${info.cost}</span>`:''}${portrait(info.art)}<strong>${info.name}</strong><p>${esc(info.effect)}</p></article>`;
  node.style.cssText=`left:${table.cx-width/2}px;top:${Math.max(table.y+70,table.cy-height/2-15)}px;width:${width}px;`;attach(node);
- animate(node,[{opacity:0,transform:'translateY(-14px) scale(.8)'},{opacity:1,transform:'translateY(0) scale(1)'}],220);sound(source.kind==='power'?'power':'cast');
+ animate(node,[{opacity:0,transform:'translateY(-14px) scale(.8)'},{opacity:1,transform:'translateY(0) scale(1)'}],220);sound(source.kind==='spell'?'card-cast':source.kind==='power'?'power':'cast');
  await sleep((trigger?530:source.actor===actor?650:1000)*pace);
  if(token!==epoch){remove(node);return null;}const spot=box(node);animate(node,[{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.75)'}],170);setTimeout(()=>remove(node),180);return spot;
 }
@@ -80,13 +80,17 @@ async function beam(root,events,entry,positions,sourceOverride,pace){
  }
  await sleep(duration);for(const n of nodes)remove(n);
 }
-function impact(root,e,entry,positions){
+function impact(root,e,entry,positions,audible){
  const to=pieceSpot(root,e.target,positions);if(!to)return;const theme=effectTheme(e,entry),info=sourceInfo(e.source),node=document.createElement('div');node.className=`effect-impact ${theme}`;node.dataset.effect=e.kind;node.dataset.effectTarget=e.target;node.dataset.effectSource=e.source?.cardId||e.source?.kind||'';node.style.cssText=`left:${to.cx}px;top:${to.cy}px`;
  const text=e.kind==='damage'?'−'+e.amount:e.kind==='heal'?'+'+e.amount:e.kind==='buff'?`↑${e.attackGain?` +${e.attackGain}`:''}${e.healthGain?` / +${e.healthGain}`:''}`:'';
  node.innerHTML=`<b>${text||glyph(iconFor(e.kind))}</b>${e.source?.kind!=='attack'?`<small>${esc(info.name)}</small>`:''}`;attach(node);
  animate(node,[{opacity:0,transform:'translate(-50%,-20%) scale(.65)'},{opacity:1,transform:'translate(-50%,-50%) scale(1.1)',offset:.22},{opacity:1,transform:'translate(-50%,-80%) scale(1)',offset:.75},{opacity:0,transform:'translate(-50%,-110%) scale(.95)'}],870);setTimeout(()=>remove(node),900);
  const ring=document.createElement('div');ring.className='effect-ripple '+theme;ring.innerHTML=glyph(iconFor(e.kind));ring.style.cssText=`left:${to.cx}px;top:${to.cy}px;width:${Math.max(to.w||to.width,50)}px;height:${Math.max(to.h||to.height,50)}px`;attach(ring);animate(ring,[{opacity:.9,transform:'translate(-50%,-50%) scale(.6)'},{opacity:0,transform:'translate(-50%,-50%) scale(1.6)'}],550);setTimeout(()=>remove(ring),570);
- sound(e.kind);
+ if(e.kind==='damage'||e.kind==='heal'){
+  const health=root.querySelector(`[data-piece="${e.target}"] .hero-health,[data-piece="${e.target}"] .health-stat`);
+  if(health)animate(health,[{filter:'brightness(1)',scale:'1'},{filter:'brightness(1.6)',scale:'1.14',offset:.22},{filter:'brightness(1)',scale:'1'}],320);
+ }
+ if(audible)sound(e.kind==='damage'?'card-damage':e.kind==='block'?'card-block':e.kind);
 }
 async function attackMotion(root,entry,positions,pace){
  const from=positions.get(entry.source.uid),to=pieceSpot(root,entry.action.target,positions);if(!from?.clone||!to||reduce())return;
@@ -131,8 +135,12 @@ export async function presentCardAction({root,before,after,entry,actor,paint,pac
   if(travel)await beam(root,group,entry,positions,launch,pace);if(token!==epoch)return;launch=null;
   const dying=group.filter(v=>v.kind==='death').map(v=>positions.get(v.target)).filter(Boolean);
   for(const event of group)projectCardEvent(shown,event);paint(shown);
+  const heard=new Set();
   for(const event of group){
-   if(['damage','heal','buff','silence','freeze','shield','block'].includes(event.kind))impact(root,event,entry,positions);
+   if(['damage','heal','buff','silence','freeze','shield','block'].includes(event.kind)){
+    impact(root,event,entry,positions,!heard.has(event.kind));
+    heard.add(event.kind);
+   }
    if(event.kind==='draw'||event.kind==='generate'||event.kind==='burn')flyCard(root,event,actor);
    if(event.kind==='summon'){const el=root.querySelector(`[data-piece="${event.target}"]`);if(el&&!reduce())el.animate([{opacity:0,transform:'scale(.25)'},{opacity:1,transform:'scale(1.12)',offset:.7},{transform:'scale(1)'}],{duration:380});}
   }

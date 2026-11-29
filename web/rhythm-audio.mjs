@@ -4,8 +4,8 @@ import {audibleTime} from './audio-clock.mjs';
 import {loadMusic} from './music-assets.mjs';
 export class RhythmAudio extends DanceAudio {
  constructor(){super();this.level=.7;this.version=2;this.lastElapsed=0;}
- async play(song,position=0,{version=2,difficulty='practice'}={}){
-  this.stop();this.version=version;this.lastElapsed=position;
+ async play(song,position=0,{version=2,difficulty='practice',mix}={}){
+  this.stop();this.version=version;this.mix=mix;this.lastElapsed=position;
   this.melody=version===1?rhythmArrangement(song.id,1):rhythmChart(song.id,difficulty,2);
   this.noteCursor=this.melody.findIndex(n=>n.at+(n.duration||120)>position);if(this.noteCursor<0)this.noteCursor=this.melody.length;
   if(!song.recorded){const ready=await super.play(song,position);this.setVolume(this.level);return ready;}
@@ -30,6 +30,31 @@ export class RhythmAudio extends DanceAudio {
   else g.gain.exponentialRampToValueAtTime(.0001,end);
   o.connect(g);g.connect(this.master);this.sources.add(o);o.onended=()=>{this.sources.delete(o);o.disconnect();g.disconnect();};o.start(at);o.stop(end+.005);
  }
+ // The verse leaves space around the playable melody; the chorus changes
+ // the backing instruments without shifting a single key press or release.
+ accompaniment(bar,beat,root,major,at,step){
+  const chorus=Math.floor(bar/8)%2===1;
+  const urban=this.song.id==='metro'||this.song.id==='neon';
+  if(beat===0||(beat===4&&(urban||chorus)))this.tone(43,at,.16,urban?.30:.21,'sine',42);
+  if(beat===2||beat===6)this.tone(urban?72:66,at,.06,chorus?.085:.045,'triangle');
+  if(beat===0||beat===4||(chorus&&beat%2===0))this.tone(root-12+(beat===4?7:0),at,step*1.25,.115,'triangle');
+  if(!beat)for(const interval of [0,major?4:3,7])this.tone(root+interval,at,step*(chorus?6:3),chorus?.036:.021,'sine');
+  if(!chorus)return;
+  switch(this.song.id){
+   case 'forest':
+    if(beat===3||beat===7)this.tone(root+24+(beat===3?7:0),at,.15,.06,'sine');
+    break;
+   case 'bay':
+    if(beat===1||beat===5)this.tone(root+12+(beat===1?4:7),at,step*.8,.06,'triangle');
+    break;
+   case 'metro':
+    if(beat===3||beat===7)this.tone(root-5,at,step*.78,.1,'triangle');
+    break;
+   case 'neon':
+    if(beat%2)this.tone(root+[12,15,19,22][(beat-1)/2],at,.065,.045,'square');
+    break;
+  }
+ }
  schedule(){
   if(!this.running||!this.context)return;
   const step=60/this.song.bpm/2,limit=this.song.recorded?8:(this.song.phrases+1)*8,now=this.context.currentTime;
@@ -37,6 +62,10 @@ export class RhythmAudio extends DanceAudio {
    const n=this.next++,at=this.startAt+n*step;if(at<now-.01)continue;const beat=n%8,bar=Math.floor(n/8)-1;
    if(n<8){if(n%2===0)this.tone(beat===6?88:81,at,.06,.14,'sine');continue;}
    const major=['bay','forest'].includes(this.song.id),root=this.song.key+[0,5,major?7:3,7][Math.floor(bar/2)%4];
+   if(this.mix==='sections'){
+    this.accompaniment(bar,beat,root,major,at,step);
+    continue;
+   }
    if(beat%4===0)this.tone(43,at,.16,.38,'sine',42);
    if(beat===2||beat===6)this.tone(68,at,.065,.07,'triangle');
    if(beat%2===0)this.tone(root-12+(beat===4?7:0),at,step*1.4,.12,'triangle');

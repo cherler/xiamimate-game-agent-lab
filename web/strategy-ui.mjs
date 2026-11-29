@@ -15,6 +15,7 @@ let kind='cards',match=null,selected=null,mulligan=new Set(),cap={},active=false
 let faction='W',opponent='rule',room=null,poll=null,view=null,message='',lastAI='',modelTurn=-1,modelWaitUsed=0,recordToWatch=null,watchTimer=null;
 let deckKey='W-swarm',rivalDeck='auto',enemyDeckName='',draftSession=null;
 let cardDifficulty='practice';try{const value=localStorage.getItem('glimmer-card-difficulty');if(['practice','standard','challenge'].includes(value))cardDifficulty=value;}catch{}
+let openingFocus=null;
 let battleKey='',battleStarted=0,battleTimer=null;
 let presentedState=null,presenting=false,actionHistory=[],queuedSelection=null,suspendedCard=null;
 const usePeerRooms=()=>cap.peerRooms===true && !cap.rooms;
@@ -39,7 +40,7 @@ function curveHTML(deck){const counts=manaCurve(deck);return `<div class="mana-c
 
 function rememberRoom(value){try{const key='glimmer-room-'+kind;value?sessionStorage.setItem(key,JSON.stringify(value)):sessionStorage.removeItem(key);}catch{}}
 function savedRoom(){try{const value=JSON.parse(sessionStorage.getItem('glimmer-room-'+kind));return /^[A-F0-9]{6}$/.test(value?.code)&&/^[a-f0-9]{48}$/.test(value?.token)&&[0,1].includes(value?.actor)?value:null;}catch{return null;}}
-function cancel(){queuedSelection=null;cancelCardDrag();stopCardEffects();presentedState=null;presenting=false;actionHistory=[];generation++;busy=false;clearInterval(poll);clearInterval(watchTimer);clearInterval(battleTimer);poll=null;watchTimer=null;battleTimer=null;battleKey='';}
+function cancel(){openingFocus=null;queuedSelection=null;cancelCardDrag();stopCardEffects();presentedState=null;presenting=false;actionHistory=[];generation++;busy=false;clearInterval(poll);clearInterval(watchTimer);clearInterval(battleTimer);poll=null;watchTimer=null;battleTimer=null;battleKey='';}
 function saveCard(){
  if(kind!=='cards'||room||recordToWatch||!match)return;
  suspendedCard={record:sealStrategy(match),history:actionHistory,faction,deckKey,rivalDeck,cardDifficulty};
@@ -107,6 +108,8 @@ function heroHTML(s,side){
 function renderCards(){
  const handScroll=root().querySelector('.hand')?.scrollLeft||0;
  const s=state(),actor=me(),p=s?.players[actor],enemy=s?.players[1-actor],ownTurn=s?.phase==='play'&&s.turn===actor,opening=s?.phase==='mulligan',finished=s?.winner!==null&&s?.winner!==undefined;
+ const focusedOpening=opening&&!s.kept[actor]&&p.hand.find(card=>card.uid===openingFocus);
+ const openingInfo=focusedOpening?cardInfo(focusedOpening.cardId):null;
  const shownFaction=(room||recordToWatch)?p?.faction||faction:faction;
  const selectedHand=p?.hand.find(c=>c.uid===selected),selectedUnit=s?.players.flatMap(p=>p.board).find(c=>c.uid===selected),info=cardInfo(selectedHand?.cardId||selectedUnit?.cardId),moves=actionForSelection(s),noTarget=moves.find(a=>a.target===null&&!a.choice),choices=moves.filter(a=>a.choice);
  const available=s?cardActions(s,actor):[],done=ownTurn&&!available.some(a=>a.type!=='end'),isUnit=info?.kind==='unit'&&!!selectedHand;
@@ -116,7 +119,7 @@ function renderCards(){
  ${timelineHTML(actionHistory,actor)}<section class="card-table visual-table ${ownTurn?'your-turn':'their-turn'} ${opening?'opening-table':''} ${selected?'has-selection':''}" aria-label="卡牌战场">
  ${s?`${heroHTML(s,1-actor)}<div class="battle-row enemy-row">${slots(1-actor)}</div>
  <div class="table-divider"><span class="round-medallion">${glyph('sun')}<b>${Math.max(p.turns,enemy.turns)||1}</b></span><span class="turn-indicator" role="status">${glyph(opening?'cards':ownTurn?'sun':'moon')}${status}${!ownTurn&&!opening&&!finished?'<i class="thinking-dots">•••</i>':''}</span><div class="turn-actions">${s.version>=4&&selectedHand&&!opening&&available.some(a=>a.type==='cycle'&&a.uid===selected)?`<button id="card-cycle" class="table-small card-cycle" aria-label="调度所选手牌，消耗 1 能量，换抽 1 张" title="1 能量：手牌放回牌库底，换抽一张" ${canAct()&&available.some(a=>a.type==='cycle'&&a.uid===selected)?'':'disabled'}>${glyph('swap')}<span>调度</span> <b>1 ${glyph('gem')}</b></button>`:''}${selected?`<button id="card-cancel" class="table-small" aria-label="取消选择">${glyph('cross')}</button>${info?`<button id="card-inspect" class="table-small" aria-label="查看所选卡牌">${glyph('eye')}</button>`:''}`:''}${opening?`<button class="turn-button opening-start" id="card-keep" ${!canAct()||s.kept[actor]?'disabled':''}>${glyph('arrow')}<b>${s.kept[actor]?'等待':'开局'}</b>${mulligan.size?`<span>${glyph('swap')}${mulligan.size}</span>`:''}</button>`:`<button class="turn-button ${done?'turn-complete':''}" id="card-end" ${!canAct()||!ownTurn||finished?'disabled':''}>${glyph(done?'check':'arrow')}<b>结束回合</b></button>`}</div></div>
- <div class="battle-row own-row">${slots(actor)}</div>${heroHTML(s,actor)}<div class="hand" aria-label="你的手牌">${p.hand.map(c=>handCard(c,s)).join('')}</div>
+ <div class="battle-row own-row">${slots(actor)}${openingInfo?`<div class="opening-peek" role="status">${portrait(openingInfo.id)}<div><b>${openingInfo.name}</b><small>${mulligan.has(openingFocus)?'换掉':'保留'}</small><p>${escape(openingInfo.effect)}</p></div></div>`:''}</div>${heroHTML(s,actor)}<div class="hand" aria-label="你的手牌">${p.hand.map(c=>handCard(c,s)).join('')}</div>
  ${selectedHand&&cardGuidance(s,actor,selectedHand,info,available)?`<div class="card-guidance" role="status">${cardGuidance(s,actor,selectedHand,info,available)}</div>`:''}
  ${!isUnit&&noTarget&&selected!=='power'?`<button class="spell-drop drop-ready" data-drop="spell" id="card-play" aria-label="施放${escape(info?.name)}">${portrait(info?.id)}<span>${glyph('spark')}施放</span></button>`:''}
  ${choices.length?`<div class="card-choices">${choices.map(a=>{const option=info.choices.find(c=>c.id===a.choice);return `<button class="choice-action ${a.choice}" data-choice="${a.id}" ${!canAct()?'disabled':''}><b>${option.name}</b><span class="choice-picture">${a.choice==='bloom'?portrait('T03')+portrait('T03'):glyph('heart')+'<strong>+4</strong>'+glyph('cards')}</span><span class="choice-outcome">${a.choice==='bloom'?glyph('sword')+' +1':glyph('cards')+' +1'}</span></button>`;}).join('')}</div>`:''}
@@ -125,7 +128,7 @@ function renderCards(){
  <svg class="table-aim" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="8 6"/><circle r="10" fill="none" stroke="currentColor" stroke-width="3"/></svg></section>
  ${message?`<div class="table-error" role="status">${escape(message)} ${retryPeer?'<button class="quiet" id="card-reconnect">重新连接</button>':''}</div>`:''}${room?'<div class="room-controls table-room-clock"><span>房间 '+escape(room.code)+'</span></div>':opponent==='laya'&&lastAI.startsWith('规则接手')?'<div class="model-fallback" role="status">规则接手</div>':''}<dialog id="deck-dialog" aria-label="卡牌与组卡"></dialog>`;
  if(root().querySelector('.hand'))root().querySelector('.hand').scrollLeft=handScroll;
- root().querySelectorAll('[data-hand]').forEach(b=>b.onclick=e=>{if(recordToWatch)return;const id=b.dataset.hand;if(busy){if(!opening&&s.turn===actor){queuedSelection=id;root().querySelectorAll('.hand-card.queued').forEach(n=>n.classList.remove('queued'));b.classList.add('queued');}return;}if(opening){if(s.kept[actor])return;mulligan.has(id)?mulligan.delete(id):mulligan.add(id);}else selected=selected===id?null:id;render();if(!opening&&e.detail===0)root().querySelector('.drop-ready,.targetable,[data-choice]')?.focus({preventScroll:true});});
+ root().querySelectorAll('[data-hand]').forEach(b=>b.onclick=e=>{if(recordToWatch)return;const id=b.dataset.hand;if(busy){if(!opening&&s.turn===actor){queuedSelection=id;root().querySelectorAll('.hand-card.queued').forEach(n=>n.classList.remove('queued'));b.classList.add('queued');}return;}if(opening){if(s.kept[actor])return;openingFocus=id;mulligan.has(id)?mulligan.delete(id):mulligan.add(id);}else selected=selected===id?null:id;render();if(!opening&&e.detail===0)root().querySelector('.drop-ready,.targetable,[data-choice]')?.focus({preventScroll:true});});
  root().querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>{const a=actionForSelection(s).find(a=>a.target===b.dataset.unit);if(a&&canAct())apply(a);else if(b.classList.contains('can-attack')){selected=selected===b.dataset.unit?null:b.dataset.unit;render();}else inspectCard(s.players.flatMap(p=>p.board).find(u=>u.uid===b.dataset.unit));});
  root().querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{const a=actionForSelection(s).find(a=>a.target===b.dataset.target);if(a)apply(a);});
  root().querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>apply(moves.find(a=>a.id===b.dataset.choice)));

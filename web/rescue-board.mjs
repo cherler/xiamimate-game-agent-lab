@@ -4,7 +4,7 @@ import {screenFraction,rotatedScreen} from './screen-coordinates.mjs';
 import {rescueToCanvas,rescueFromCanvas,rescueTransform} from './rescue-view.mjs';
 const C={floor:'#dce5e8',wall:'#294957',wallTop:'#395d6a',ink:'#254755',soldier:'#61c2f2',civilian:'#ffd16e',zombie:'#dc7089',exit:'#7bdec0'};
 export function rescuePoint(canvas,e){return rescueFromCanvas(screenFraction(canvas.getBoundingClientRect(),e,rotatedScreen(canvas)),canvas.clientWidth,canvas.clientHeight);}
-export function drawRescue(canvas,s,{selected='all',selectedIds=null,building=false,support=null,hover=null,reduced=false,selectionBox=null,movePreview=null,orderMarker=null}={}){
+export function drawRescue(canvas,s,{selected='all',selectedIds=null,building=false,support=null,hover=null,reduced=false,selectionBox=null,movePreview=null,orderMarker=null,reinforcementMarks=[]}={}){
  if(!canvas.clientWidth)return;
  const dpr=Math.min(devicePixelRatio||1,2),width=Math.round(canvas.clientWidth*dpr),height=Math.round(canvas.clientHeight*dpr),portrait=height>width;
  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
@@ -79,7 +79,7 @@ export function drawRescue(canvas,s,{selected='all',selectedIds=null,building=fa
   const x=r.x,y=r.y-r.r-.45;ctx.beginPath();ctx.moveTo(x-.18,y-.18);ctx.lineTo(x+.18,y-.18);ctx.lineTo(x+.15,y+.08);ctx.lineTo(x,y+.22);ctx.lineTo(x-.15,y+.08);ctx.closePath();ctx.fillStyle='#f6e1a4';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=.055;ctx.stroke();
   ctx.fillStyle='#a29578';ctx.fillRect(r.x-.65,r.y+r.r+.25,1.3,.11);ctx.fillStyle=danger?'#d0646c':'#baa055';ctx.fillRect(r.x-.65,r.y+r.r+.25,1.3*r.hp/r.maxHp,.11);
   if(r.active){ctx.beginPath();ctx.arc(r.x,r.y,r.r+.3,-Math.PI/2,-Math.PI/2+Math.PI*2*r.progress/r.required);ctx.strokeStyle='#398e70';ctx.lineWidth=.12;ctx.stroke();}
-  label(r.blocked?'清除近敌':r.active?'接应 '+Math.ceil((r.required-r.progress)/30)+'s':'接应',r.x,r.y,-r.r-.9,.32,color);
+
  }
  for(const d of s.decoys||[]){const time=Math.ceil((d.expires-s.tick)/30);circle(d.x,d.y,.3,'#c5a3da','#7b5494');circle(d.x,d.y,.6+(reduced?0:s.tick%30/35),null,'#9c74b588',.05);text('◉',d.x,d.y,.38,'#684179');text('诱饵 '+time+'s',d.x,d.y-.7,.29,'#74458b');for(const z of s.zombies)if(z.target===d.id)line(z,d,'#9863ad66',.035);}
  if(support&&hover){const artillery=support==='artillery',valid=artillery?walkable(s,hover.x,hover.y):s.soldiers.some(u=>u.hp>0&&Math.hypot(u.x-hover.x,u.y-hover.y)<=4&&lineOfSight(s,u,hover)),color=valid?(artillery?'#b77824':support==='medic'?'#318a63':'#9460ad'):'#af5360';circle(hover.x,hover.y,artillery?3:support==='medic'?2.4:6,color+'18',color+'88',.04);text(artillery?'✦ 炮击':support==='medic'?'+55':'诱敌 6 秒',hover.x,hover.y-.6,.4,color);}
@@ -171,7 +171,35 @@ export function drawRescue(canvas,s,{selected='all',selectedIds=null,building=fa
   if(e.kind==='medic'||e.kind==='supply'){circle(e.x,e.y,.4+p*.6,null,'#29946b',.06);text(e.kind==='supply'?'补给 +1':e.amount?'+'+e.amount:'抢救',e.x,e.y-.4-p*.4,.38,'#217b56');}
   ctx.globalAlpha=1;
  }
- if(s.level===1&&(s.phase==='deploy'||s.phase==='running'&&s.tick<300)&&!orderMarker&&!s.soldiers.some(u=>u.path.length)){
+ // Pin each group above combat effects in screen coordinates, including on the rotated map.
+ function pin(label,world,offset,fill,edge,ink){
+  const anchor=rescueToCanvas(world,width,height),font=Math.max(12*dpr,Math.min(17*dpr,unit*.35));
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);
+  ctx.font=`700 ${font}px system-ui,"PingFang SC",sans-serif`;
+  const half=ctx.measureText(label).width/2+font*.56,h=font*1.55;
+  const x=Math.max(half+2,Math.min(width-half-2,anchor.x)),y=Math.max(h/2+2,Math.min(height-h/2-2,anchor.y+offset));
+  ctx.strokeStyle=edge;ctx.lineWidth=1.5*dpr;ctx.beginPath();
+  ctx.moveTo(x,y);ctx.lineTo(anchor.x,anchor.y);ctx.stroke();
+  ctx.beginPath();ctx.roundRect(x-half,y-h/2,half*2,h,h/2);
+  ctx.fillStyle=fill;ctx.fill();ctx.stroke();ctx.fillStyle=ink;
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,x,y);ctx.restore();
+ }
+ for(const r of s.refuges||[]){
+  const people=s.civilians.filter(c=>c.refuge===r.id&&(c.status==='sheltered'||c.status==='waiting'));
+  if(!people.length)continue;
+  const center={x:0,y:0};
+  for(const c of people){center.x+=c.x/people.length;center.y+=c.y/people.length;}
+  const urgent=r.blocked||r.breached||r.hp<r.maxHp*.4;
+  const label=r.active&&!r.blocked?'接应 '+Math.ceil((r.required-r.progress)/RESCUE_HZ)+'s · '+people.length:'待救 '+people.length;
+  pin(label,center,-Math.max(unit*1.65,22*dpr),'#fff1ba',urgent?'#aa412d':'#967030','#4c3925');
+ }
+ for(const mark of reinforcementMarks){
+  const age=s.tick-mark.tick,entrance=m.entrances[mark.entry];
+  if(age<0||age>=90||!entrance||entranceSealed(s,mark.entry))continue;
+  if(!reduced)circle(entrance.x,entrance.y,0.45+(age%30)/24,null,'#d04c50',.08);
+  pin('增援 +'+mark.count,entrance,-Math.max(unit*.8,16*dpr),'#8c3148','#fff1df','#fff6df');
+ }
+ if(!s.refuges?.length&&s.level===1&&(s.phase==='deploy'||s.phase==='running'&&s.tick<300)&&!orderMarker&&!s.soldiers.some(u=>u.path.length)){
   const civilians=s.civilians.filter(c=>['sheltered','waiting'].includes(c.status)),u=chosen[0];
   if(civilians.length){const x=civilians.reduce((n,c)=>n+c.x,0)/civilians.length,y=Math.min(...civilians.map(c=>c.y))-1;
    circle(x,y,.45,'#fff1caaa','#a77935',.045);text(portrait?'←':'↓',x,y,.6,'#896329');label('接应',x,y,-.8,.42,'#896329');

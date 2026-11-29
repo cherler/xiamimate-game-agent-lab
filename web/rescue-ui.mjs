@@ -10,6 +10,26 @@ const icons={mobility:'↗',fire:'✦',gate:'▥'};
 let match,active=false,building=false,support=null,hover=null,raf=0,last=0,acc=0,hudAt=-1,hudPhase='',resultKey='',soundId=-1,lastShot=0;
 let watch=null,reader=null,replayPlaying=false,replayDone=false,speed=1;
 let restoreNotice='',followingBefore=0,contactUntil=0,contactCount=0,contactText='';
+let scheduleSize=0,scheduledByEntrance=[],reinforcementMarks=[];
+function entranceTotals(s){
+ const totals=[];
+ for(const row of s.schedule)totals[row.entry]=(totals[row.entry]||0)+1;
+ return totals;
+}
+function noticeReinforcements(s){
+ if(s.schedule.length===scheduleSize)return;
+ const totals=entranceTotals(s);
+ const additions=totals.flatMap((count,entry)=>{
+  const added=count-(scheduledByEntrance[entry]||0);
+  return added>0&&!entranceSealed(s,entry)?[{entry,count:added,tick:s.tick}]:[];
+ });
+ scheduleSize=s.schedule.length;scheduledByEntrance=totals;
+ if(additions.length){
+  const entries=new Set(additions.map(mark=>mark.entry));
+  reinforcementMarks=reinforcementMarks.filter(mark=>s.tick-mark.tick<90&&!entries.has(mark.entry)).concat(additions);
+  window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:'rescue-reinforcements'}));
+ }
+}
 let cancelInput=()=>{},orderMarker=null;
 let campaign={unlocked:1,choices:[],medals:{}};
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -38,6 +58,8 @@ function retreat(){const ex=rescueMap(match.state.level,match.state.version).exi
 function mount(){
  cancelInput();
  if(!active)return;resultKey='';const s=match.state,m=rescueMap(s.level,s.version);
+ scheduleSize=s.schedule.length;scheduledByEntrance=entranceTotals(s);reinforcementMarks=[];
+ soundId=s.events.at(-1)?.id??-1;lastShot=s.tick-7;
  root().innerHTML=`<div class="rs-heading"><div><span class="rs-eyebrow">GLIMMER RESCUE</span><h1>微光救援</h1></div><div class="rs-missions" aria-label="救援关卡">${RESCUE_LEVELS.map(i=>`<button data-mission="${i}" ${i>campaign.unlocked?'disabled':''} aria-current="${s.level===i?'step':'false'}"><b>${String(i).padStart(2,'0')}</b><span>${rescueMap(i).name}</span>${missionMedals(i)}</button>`).join('')}</div><button id="rs-export" class="quiet">导出回放</button></div>
  <div class="rs-layout"><div class="rs-center"><div class="rs-map-head"><div><span id="rs-phase"></span><b>${esc(m.name)}</b></div><strong id="rs-timer">01:00</strong><button id="rs-start" class="primary">开始行动</button></div>
  <div class="rs-live-bar"><div id="rs-field-goals" aria-live="polite"></div><button id="rs-zoom" class="quiet" aria-pressed="false">放大</button></div><section id="rs-evac" class="rs-evac" aria-live="polite" ${s.version<3?'hidden':''}></section>${s.version>=4&&s.version<6?'<div class="rs-callbar"><span id="rs-call-note"></span><button id="rs-call" class="primary">呼叫接驳</button></div>':''}<div class="rs-map-wrap"><div id="rs-contact" class="rs-contact" role="status" hidden></div><canvas id="rescue-board" width="1200" height="800" tabindex="0" aria-label="救援地图：蓝色军队、黄色平民、红色丧尸，点击地面，全队移动；自动射击与护送"></canvas><div id="rs-pause" hidden><span>Ⅱ</span><b>战术暂停</b></div></div>
@@ -125,15 +147,32 @@ function showResult(){
  queueMicrotask(()=>{if(active&&panel.isConnected)panel.scrollIntoView({block:'nearest',behavior:reduced?'auto':'smooth'});});
  if(!watch)save();
 }
-function paint(){if(active&&$('rs-contact')){$('rs-contact').hidden=performance.now()>=contactUntil;$('rs-contact').textContent=contactText||'✓ '+contactCount+' 人跟随  ↙ 撤回';}if(active&&match&&$('rescue-board'))drawRescue($('rescue-board'),match.state,{selectedIds:ids(),building,support,hover,reduced,orderMarker:orderMarker&&performance.now()-orderMarker.at<1600?orderMarker:null});}
-function sounds(){const s=match.state;for(const e of s.events){if(e.id<=soundId)continue;soundId=e.id;let kind=({rescue:'rescue',infection:'infection',build:'gate',victory:'victory',fallen:'damage',evacAlarm:'damage',evacComplete:'rescue',medic:'heal',supply:'rescue',decoy:'gate',blast:'blast',airBlast:'blast',enemyBlast:'blast',artillerySupply:'rescue',achievement:'rescue',refugeReady:'rescue',refugeBreach:'damage',objective:'rescue'})[e.kind];if(e.kind==='shot'&&s.tick-lastShot>=7){lastShot=s.tick;kind='shot';}if(kind)window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:kind}));}}
+function paint(){if(active&&$('rs-contact')){$('rs-contact').hidden=performance.now()>=contactUntil;$('rs-contact').textContent=contactText||'✓ '+contactCount+' 人跟随  ↙ 撤回';}if(active&&match&&$('rescue-board'))drawRescue($('rescue-board'),match.state,{selectedIds:ids(),building,support,hover,reduced,reinforcementMarks,orderMarker:orderMarker&&performance.now()-orderMarker.at<1600?orderMarker:null});}
+const rescueSounds={
+ rescue:'rescue',infection:'infection',build:'gate',break:'rescue-gate-break',victory:'victory',fallen:'damage',
+ evacComplete:'rescue-boarded',medic:'heal',supply:'rescue',decoy:'gate',blast:'blast',airBlast:'blast',
+ enemyBlast:'blast',artillerySupply:'rescue',achievement:'rescue',refugeReady:'rescue',refugeBreach:'damage',objective:'rescue'
+};
+function sounds(){
+ const s=match.state,batch=s.events.filter(e=>e.id>soundId);
+ if(!batch.length)return;
+ const boarded=batch.some(e=>e.kind==='evacComplete'),heard=new Set();
+ for(const e of batch){
+  soundId=e.id;
+  let kind=rescueSounds[e.kind];
+  if(e.kind==='shot'&&s.tick-lastShot>=7){lastShot=s.tick;kind='shot';}
+  if((boarded&&kind==='rescue')||!kind||heard.has(kind))continue;
+  heard.add(kind);
+  window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:kind}));
+ }
+}
 function frame(now){
  if(!active)return;acc+=Math.min(now-last,120)*(watch?speed:1);last=now;
  try{while(acc>=1000/RESCUE_HZ){acc-=1000/RESCUE_HZ;
   if(watch){if(replayPlaying&&!replayDone){const next=reader.next();if(next.done){replayDone=true;replayPlaying=false;hud(true);}else match.state=next.value;}}
   else if(match.state.phase==='running'){advanceRescue(match);if(match.state.tick%150===0||match.state.phase==='ended')save();}
  }}catch(e){replayPlaying=false;replayDone=true;rescueNotice(e.message);}
- sounds();hud();paint();raf=requestAnimationFrame(frame);
+ noticeReinforcements(match.state);sounds();hud();paint();raf=requestAnimationFrame(frame);
 }
 function exportReplay(){const r=watch||sealRescue(match),url=URL.createObjectURL(new Blob([JSON.stringify(r)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`glimmer-rescue-${r.config.level}-${r.config.seed}-${r.end.tick}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 export function watchRescue(record){replayRescue(record);closeRescue();watch=structuredClone(record);reader=playbackRescue(watch);match=beginRescue(record.config);match.state=reader.next().value;active=true;replayPlaying=true;replayDone=false;building=false;support=null;acc=0;speed=1;soundId=-1;document.body.classList.add('rescue-mode');mount();last=performance.now();raf=requestAnimationFrame(frame);}
@@ -162,8 +201,8 @@ function persistAchievements(s){
  root().querySelectorAll('[data-mission]').forEach(b=>{const level=Number(b.dataset.mission);if(level<=campaign.unlocked)b.disabled=false;if(level===s.level){b.innerHTML=`<b>${String(level).padStart(2,'0')}</b><span>${rescueMap(level).name}</span>${missionMedals(level)}`;}});
 }
 function operationBadges(s,st,m){
- const rescued=s.achievements.evacuated!==null,cleared=s.achievements.reclaimed!==null,pending=s.schedule.slice(s.spawned).filter(w=>!entranceSealed(s,w.entry)).length;
- return `<span class="${rescued?'complete':''}">↙ ${rescued?'撤离 ✓':s.saved+'/'+m.quota}</span><span class="clear-goal ${cleared?'complete':''}">⚑ ${cleared?'收复 ✓':'清剿 '+(st.enemies+pending)}</span>${st.following?`<span class="rs-escort">跟随 ${st.following}</span>`:''}${st.boarding?`<span class="rs-escort">接驳 ${st.boarding}</span>`:''}`;
+ const rescued=s.achievements.evacuated!==null,cleared=s.achievements.reclaimed!==null;
+ return `<span class="${rescued?'complete':''}">↙ ${rescued?'撤离 ✓':s.saved+'/'+m.quota}</span><span class="clear-goal ${cleared?'complete':''}">⚑ ${cleared?'收复 ✓':'在场 '+st.enemies}</span>${st.following?`<span class="rs-escort">跟随 ${st.following}</span>`:''}${st.boarding?`<span class="rs-escort">接驳 ${st.boarding}</span>`:''}`;
 }
 function operationMedals(s){
  if(s.version<10)return '';

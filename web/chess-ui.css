@@ -58,3 +58,14 @@ body.chess-mode #strategy{flex:1;min-height:0;display:flex;flex-direction:column
 @media(max-height:550px){.ac-piece-lens>svg{width:32px;height:32px}.ac-piece-lens>span{font-size:10px}.ac-offer-trait{font-size:8px!important}.ac-merge-recipe{font-size:9px!important}}
 
 .ac-merge-recipe i.owned{outline:0;color:#936617}.ac-merge-recipe i.missing{color:#98a789}.ac-merge-recipe i.missing:first-of-type{color:#936617}
+
+.ac-player.own-seat{box-shadow:inset 0 -2px #258573}
+.ac-player.next-rival{box-shadow:inset 0 -2px #b86b3d}
+.ac-player strong .ac-seat-tag{display:none}
+body.play-first .ac-player.own-seat strong .ac-seat-tag,
+body.play-first .ac-player.next-rival strong .ac-seat-tag{display:block;font:700 9px/1.1 system-ui;color:#166f5c}
+body.play-first .ac-player.next-rival strong .ac-seat-tag{color:#91471f}
+@media(max-width:900px),(max-height:550px){
+ .ac-board.is-combat .ac-piece:not(.picked) .ac-unit-name{display:none}
+ .ac-board.is-combat .ac-piece.picked{z-index:3}
+}

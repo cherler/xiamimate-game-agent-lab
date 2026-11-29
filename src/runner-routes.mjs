@@ -43,9 +43,20 @@ export function runnerRoute(z){
  const index=Math.floor(Math.max(0,z)/ROUTE_LENGTH),zone=RUNNER_ZONES[index%RUNNER_ZONES.length];
  return {index,zone,progress:(z-index*ROUTE_LENGTH)/ROUTE_LENGTH,remaining:Math.ceil((index+1)*ROUTE_LENGTH-z),next:RUNNER_ZONES[(index+1)%RUNNER_ZONES.length]};
 }
-export function routeRow(seed,index){
+// The same lane stays open for all three rows. The adjacent star trail
+// alternates between going over a low obstacle and under a high one.
+function forkTemplate(seed,chapter,slot){
+ const safe=noise(seed,chapter,61)<.5?0:2;
+ const bonus=1,lanes=[null,null,null];
+ const jumpFirst=noise(seed,chapter,62)<.5;
+ const jump=slot%2===0?jumpFirst:!jumpFirst;
+ lanes[bonus]=jump?(chapter%3===2?'gap':'barrier'):'arch';
+ lanes[2-safe]='train';
+ return {lanes,safe,bonus};
+}
+export function routeRow(seed,index,forks=false){
  const chapter=Math.floor(index/ROUTE_ROWS),slot=index%ROUTE_ROWS,zone=RUNNER_ZONES[chapter%3];
- const variants=[[0,1,2,3,4,5,6,7],[4,5,6,3,0,1,2,7],[1,2,0,3,5,6,4,7]],order=variants[chapter<3?0:Math.floor(noise(seed,chapter,43)*variants.length)],template=routes[chapter%3][order[slot]];
+ const variants=[[0,1,2,3,4,5,6,7],[4,5,6,3,0,1,2,7],[1,2,0,3,5,6,4,7]],order=variants[chapter<3?0:Math.floor(noise(seed,chapter,43)*variants.length)],template=forks&&slot>=4&&slot<=6?forkTemplate(seed,chapter,slot):routes[chapter%3][order[slot]];
  const mirror=chapter>0&&noise(seed,chapter,41)>.5,map=lane=>mirror?2-lane:lane,z=runnerRowZ(index),safe=map(template.safe);
  const obstacles=template.lanes.flatMap((kind,lane)=>kind?[{id:index+'-'+map(lane),z,lane:map(lane),kind,zone:zone.id}]:[]);
  const coins=[-12,-6,0,6,12].map((offset,i)=>({id:index+'-c'+i,z:z+offset,lane:safe,height:0,value:1,bonus:false}));

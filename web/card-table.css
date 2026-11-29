@@ -38,3 +38,20 @@ body:has(.visual-table) main{max-width:1180px;padding:14px 24px 22px}
  body.game-screen .hand-card.chosen:not(.opening-card) .card-text{grid-column:1;grid-row:3;display:block;overflow:auto;font-size:12px;line-height:1.35;text-align:left;padding:0}
  body.game-screen .hand-card.chosen:not(.opening-card) .card-bottom{grid-column:1;grid-row:4}
 }
+
+.opening-peek{display:none}
+@media(max-width:760px), (max-height:550px) and (orientation:landscape){
+ .visual-table.opening-table .hand{display:flex;gap:4px;justify-content:center;padding-inline:4px;margin-inline:0;overflow:visible}
+ .visual-table.opening-table .hand .opening-card{flex:1 1 0;min-width:0;width:auto;max-width:106px;transform:none}
+ .visual-table.opening-table .opening-card .card-name{display:block;font-size:clamp(10px,3vw,13px);white-space:normal;line-height:1.1}
+ .visual-table.opening-table .opening-card .mulligan-mark small{display:block}
+ .visual-table.opening-table .own-row{position:relative}
+ .opening-peek{position:absolute;z-index:2;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;width:max-content;max-width:92%;padding:6px 10px;border:1px solid #c2a464;border-radius:9px;background:#fcf0d7;color:#253e37;pointer-events:none;box-shadow:0 2px 7px #123b3344}
+ .opening-peek>svg{flex:0 0 34px;width:34px;height:38px}
+ .opening-peek b{font-size:14px}.opening-peek small{margin-left:8px;color:#456150}
+ .opening-peek p{margin:3px 0 0;font-size:12px;line-height:1.3}
+}
+@media(orientation:landscape) and (max-height:550px){
+ body.game-screen .visual-table.opening-table{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
+ body.game-screen .visual-table.opening-table>.hand{align-items:center;align-content:center;flex-wrap:nowrap;gap:4px;padding-inline:3px}
+}

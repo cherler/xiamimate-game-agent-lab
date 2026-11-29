@@ -1,10 +1,12 @@
 import {INK_RULES as R,INK_MAPS,beginInk,advanceInk,sealInk,replayInk,playbackInk,upgradeInkMatch,groundAt} from '../src/ink.mjs';
+import {createInkMatchFeedback} from './ink-match-feedback.mjs';
 import {createInkRenderer,inkWorldPoint,inkScreenVector} from './ink-board.mjs';
 import {screenFraction,screenDelta,rotatedScreen} from './screen-coordinates.mjs';
 import {localGameStorage as storage} from './storage.mjs';
 const SAVE='glimmer-ink-save',$=id=>document.getElementById(id);
 let active=false,match=null,running=false,raf=0,last=0,acc=0,previous=null,renderer,watch=null,reader=null,lastSound=0,aim=null,aimPoint=null,move={x:0,y:0},firing=false,diving=false,keys=new Set(),pointers=new Map(),lastSave=0,replayDone=false,lastOverlay='';
 const root=()=>$('ink'),state=()=>match.state;
+let matchFeedback=createInkMatchFeedback(0);
 let sprayMode = 'auto', touchAim = false, audibleFlow = 'off', soundEnabled = true;
 try { if (storage.getItem('glimmer-ink-spray-mode') === 'manual') sprayMode = 'manual'; } catch {}
 const automatic = () => state().version >= 2 && sprayMode === 'auto';
@@ -13,7 +15,7 @@ function clearControls(){keys.clear();pointers.clear();move={x:0,y:0};firing=fal
 function save(){if(!match||watch)return;try{storage.setItem(SAVE,JSON.stringify(sealInk(match)));}catch{}}
 function restore(){try{const r=JSON.parse(storage.getItem(SAVE));if(r){match={state:replayInk(r),record:{...structuredClone(r),end:null}};if(upgradeInkMatch(match))save();return;}}catch{}match=beginInk();}
 export function openInk(){cancelAnimationFrame(raf);active=true;document.body.classList.add('ink-mode');if(!match)restore();lastSave=state().tick;running=false;mount();last=performance.now();raf=requestAnimationFrame(frame);}
-export function closeInk(){if(active)pause();active=false;cancelAnimationFrame(raf);document.body.classList.remove('ink-mode');if(watch){watch=null;reader=null;replayDone=false;match=null;}}
+export function closeInk(){if(active)pause();matchFeedback.close();active=false;cancelAnimationFrame(raf);document.body.classList.remove('ink-mode');if(watch){watch=null;reader=null;replayDone=false;match=null;}}
 export function inkMusicActive(){return active&&running;}
 function pause(){running=false;acc=0;previous=null;clearControls();save();hud();draw();}
 function toggle(){if(state().winner!==null||replayDone){fresh();return;}if(running){pause();return;}running=true;last=performance.now();acc=0;clearControls();hud();draw();$('ink-board').focus({preventScroll:true});}
@@ -31,6 +33,7 @@ function mount(){
    refreshControlLabels();
  };
  refreshControlLabels();
+ matchFeedback.close();matchFeedback=createInkMatchFeedback(0);
  renderer=createInkRenderer($('ink-board'));bindInput();lastOverlay='';hud();draw();
 }
 function refreshControlLabels() {
@@ -66,7 +69,8 @@ function hud(){if(!active||!$('ink-time'))return;const s=state(),p=s.players[0],
   }
  }
  if(dead&&running&&$('ink-respawn'))$('ink-respawn').textContent='重生 '+Math.ceil(p.respawn/30);
- const g=groundAt(s,p.x,p.y),msg=watch?'回放':!running||dead||finished?'':p.swimming?'潜行 · 补墨':p.refilling?'细流回墨':p.ink<8?'墨量低':g>0&&g!==p.team+1?'敌方墨水 · 减速':left<=10?String(left):left===30?'最后 30 秒':'';if($('ink-toast').textContent!==msg)$('ink-toast').textContent=msg;
+ const lead=matchFeedback.update(s,running&&!finished);
+ const g=groundAt(s,p.x,p.y),msg=watch?'回放':!running||dead||finished?'':lead|| (p.swimming?'潜行 · 补墨':p.refilling?'细流回墨':p.ink<8?'墨量低':g>0&&g!==p.team+1?'敌方墨水 · 减速':left<=10?String(left):left===30?'最后 30 秒':'');if($('ink-toast').textContent!==msg)$('ink-toast').textContent=msg;
 }
 function input() {
   let {x, y} = move;

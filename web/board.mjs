@@ -48,14 +48,14 @@ export function draw(canvas,s,{selected=-1,previous=null,progress=1,view='left',
         }
       }
     });
-    if(s.tick<4&&s.alive[0]){
-      const [x,y]=xy(s.bodies[0][0]),dir=s.dirs[0],dx=dir==='right'?1:dir==='left'?-1:0,dy=dir==='down'?1:dir==='up'?-1:0,cx=g.x+(x+.5)*a,cy=g.y+(y+.5)*a;
+    if(s.tick<4&&s.alive[player]){
+      const [x,y]=xy(s.bodies[player][0]),dir=s.dirs[player],dx=dir==='right'?1:dir==='left'?-1:0,dy=dir==='down'?1:dir==='up'?-1:0,cx=g.x+(x+.5)*a,cy=g.y+(y+.5)*a;
       c.save();c.strokeStyle='#fff0ad';c.lineWidth=Math.max(2,a*.08);c.beginPath();c.moveTo(cx+dx*a*.6,cy+dy*a*.6);c.lineTo(cx+dx*a*1.35,cy+dy*a*1.35);c.moveTo(cx+dx*a*1.05+dy*a*.2,cy+dy*a*1.05-dx*a*.2);c.lineTo(cx+dx*a*1.35,cy+dy*a*1.35);c.lineTo(cx+dx*a*1.05-dy*a*.2,cy+dy*a*1.05+dx*a*.2);c.stroke();c.restore();
     }
-    if(!s.alive[0]){
-      const path=headTrace.length>1?headTrace:s.bodies[0].slice(0,7).reverse();c.save();c.setLineDash([a*.15,a*.15]);c.strokeStyle='#fff0bb';c.lineWidth=Math.max(2,a*.08);c.beginPath();path.forEach((cell,i)=>{const [x,y]=xy(cell);if(i)c.lineTo(g.x+(x+.5)*a,g.y+(y+.5)*a);else c.moveTo(g.x+(x+.5)*a,g.y+(y+.5)*a);});c.stroke();c.setLineDash([]);for(const [i,cell]of path.entries()){const [x,y]=xy(cell);circle(c,g.x+(x+.5)*a,g.y+(y+.5)*a,a*(i===path.length-1?.13:.065),'#fff0bb');}c.restore();
+    if(!s.alive[player]){
+      const path=headTrace.length>1?headTrace:s.bodies[player].slice(0,7).reverse();c.save();c.setLineDash([a*.15,a*.15]);c.strokeStyle='#fff0bb';c.lineWidth=Math.max(2,a*.08);c.beginPath();path.forEach((cell,i)=>{const [x,y]=xy(cell);if(i)c.lineTo(g.x+(x+.5)*a,g.y+(y+.5)*a);else c.moveTo(g.x+(x+.5)*a,g.y+(y+.5)*a);});c.stroke();c.setLineDash([]);for(const [i,cell]of path.entries()){const [x,y]=xy(cell);circle(c,g.x+(x+.5)*a,g.y+(y+.5)*a,a*(i===path.length-1?.13:.065),'#fff0bb');}c.restore();
     }
-    canvas.dataset.snakeTrace=String(!s.alive[0]?headTrace.length:0);
+    canvas.dataset.snakeTrace=String(!s.alive[player]?headTrace.length:0);
     for(const crash of s.collisions||[]){
       const cx=g.x+(crash.x+.5)*a,cy=g.y+(crash.y+.5)*a;
       rounded(c,cx-a*.48,cy-a*.48,a*.96,a*.96,5,'#b94e51aa');

@@ -22,7 +22,7 @@ import {createKart,DRIFT_READY} from '../src/kart.mjs';
 import {driftFeedback} from '../web/kart-view.mjs';
 test('漂移提示的可释放刻度等于真实小喷门槛，直道按漂移不会假报就绪',()=>{
  const s=createKart();s.cars[0].speed=180;s.cars[0].drifting=true;s.cars[0].slip=1;s.cars[0].drift=DRIFT_READY-.001;
- assert.equal(driftFeedback(s).stage,'charging');s.cars[0].drift=DRIFT_READY;assert.equal(driftFeedback(s).stage,'ready');s.cars[0].x=1.2;assert.notEqual(driftFeedback(s).stage,'ready');s.cars[0].drift=0;assert.equal(driftFeedback(s).progress,0);
+ assert.equal(driftFeedback(s).stage,'sliding');s.cars[0].z=1000;assert.equal(driftFeedback(s).stage,'charging');s.cars[0].drift=DRIFT_READY;assert.equal(driftFeedback(s).stage,'ready');s.cars[0].x=1.2;assert.notEqual(driftFeedback(s).stage,'ready');s.cars[0].drift=0;assert.equal(driftFeedback(s).progress,0);
 });
 import fs from 'node:fs';
 import {initRescue,commandRescue,stepRescue,replayRescue,RESCUE_HZ} from '../src/rescue.mjs';

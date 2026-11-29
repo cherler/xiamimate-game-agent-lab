@@ -1,4 +1,5 @@
-import {TRACKS,SEGMENT,curveAt,DRIFT_READY} from '../src/kart.mjs';
+import {nightSky,roadLandmarks,nightMedian} from './kart-landmarks.mjs';
+import {TRACKS,SEGMENT,curveAt,DRIFT_READY,NIGHT_FORK} from '../src/kart.mjs';
 const entryGates = Object.fromEntries(Object.entries(TRACKS).map(([id,track]) =>
  [id,track.segments.findIndex(segment => Math.abs(segment.curve) > .25)]));
 
@@ -58,21 +59,26 @@ export function kartSprite(c,x,y,size,color,turn=0,boost=false,time=0){
  c.fillStyle=color;c.fillRect(-40,-18,80,7);c.fillStyle='#fff4cf';c.fillRect(-32,-17,13,4);c.fillRect(19,-17,13,4);
  c.restore();
 }
-export function drawKart(canvas,state,{idle=false,reduced=false,drift=driftFeedback(state)}={}){
- const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,player=state.cars[0],track=TRACKS[state.track],ridge=state.track==='ridge',horizon=h*.29;
+export function drawKart(canvas,state,{ghost=null,idle=false,reduced=false,drift=driftFeedback(state)}={}){
+ const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height,player=state.cars[0],track=TRACKS[state.track],ridge=state.track==='ridge',night=state.track==='night',horizon=h*.29;
  c.fillStyle=ridge?'#d7e2f8':'#b9e3ef';c.fillRect(0,0,w,h);
  c.fillStyle='#fff8cf';c.beginPath();c.arc(w*.78,h*.14,h*.065,0,7);c.fill();
  for(let i=0;i<5;i++){const x=((i*.26+state.time*.002)*w)%(w*1.3)-w*.1;c.fillStyle='#ffffffa8';c.beginPath();c.ellipse(x,h*(.09+(i%2)*.08),w*.06,h*.018,0,0,7);c.fill();}
  polygon(c,ridge?'#99a4c6':'#77b6b8',[[0,horizon+40],[0,horizon-10],[w*.12,horizon-70],[w*.28,horizon-15],[w*.5,horizon-95],[w*.71,horizon-22],[w*.9,horizon-60],[w,horizon],[w,horizon+40]]);
  c.fillStyle=ridge?'#9ebba9':'#83cbd4';c.fillRect(0,horizon,w,h-horizon);
+ if(night)nightSky(c,w,h,horizon);
  const points=kartRoadPoints(state,w,h);
  for(let n=points.length-2;n>=0;n--){
   const a=points[n],b=points[n+1],alt=Math.floor(a.index/3)%2;
-  polygon(c,alt?'#b0caa1':'#bad3a8',[[0,a.y],[w,a.y],[w,b.y],[0,b.y]]);
+  polygon(c,night?(alt?'#5a4d5a':'#5e515d'):ridge?(alt?'#a5b39e':'#aaba9f'):(alt?'#b0caa1':'#bad3a8'),[[0,a.y],[w,a.y],[w,b.y],[0,b.y]]);
+  if(!night&&!ridge){
+   polygon(c,alt?'#75b8c3':'#79bdc7',[[0,a.y],[a.x-a.width*1.85,a.y],[b.x-b.width*1.85,b.y],[0,b.y]]);
+  }
   polygon(c,alt?'#ec8d7a':'#fff1d3',[[a.x-a.width*1.13,a.y],[a.x+a.width*1.13,a.y],[b.x+b.width*1.13,b.y],[b.x-b.width*1.13,b.y]]);
-  polygon(c,alt?'#667783':'#687b87',[[a.x-a.width,a.y],[a.x+a.width,a.y],[b.x+b.width,b.y],[b.x-b.width,b.y]]);
+  polygon(c,night?(alt?'#4f515f':'#525561'):(alt?'#667783':'#687b87'),[[a.x-a.width,a.y],[a.x+a.width,a.y],[b.x+b.width,b.y],[b.x-b.width,b.y]]);
   for(const side of [-1,1])polygon(c,'#f3ead5',[[a.x+side*a.width*.92-a.width*.015,a.y],[a.x+side*a.width*.92+a.width*.015,a.y],[b.x+side*b.width*.92+b.width*.015,b.y],[b.x+side*b.width*.92-b.width*.015,b.y]]);
   if(alt)polygon(c,'#dbe6df80',[[a.x-a.width*.008,a.y],[a.x+a.width*.008,a.y],[b.x+b.width*.008,b.y],[b.x-b.width*.008,b.y]]);
+  if(night)nightMedian(c,a,b);
   if(Math.abs(a.curve)>.22&&a.index%4===0&&n>1&&n<24){
    const dir=Math.sign(a.curve),cx=a.x,cy=(a.y+b.y)/2,sz=Math.min(a.width*.17,34),depth=Math.max(3,(a.y-b.y)*.45);
    c.save();c.strokeStyle=player.drifts?'#f5dfab88':'#ffe6a9';c.lineWidth=Math.max(2,sz*.16);c.lineCap='round';c.beginPath();c.moveTo(cx-dir*sz,cy-depth);c.lineTo(cx+dir*sz,cy);c.lineTo(cx-dir*sz,cy+depth);c.stroke();c.restore();
@@ -88,13 +94,22 @@ export function drawKart(canvas,state,{idle=false,reduced=false,drift=driftFeedb
    }
   }
   if(a.index<2){for(let k=0;k<10;k++)polygon(c,(a.index+k)%2?'#264355':'#f8f8e7',[[a.x-a.width+k*a.width*.2,a.y],[a.x-a.width+(k+1)*a.width*.2,a.y],[b.x-b.width+(k+1)*b.width*.2,b.y],[b.x-b.width+k*b.width*.2,b.y]]);}
-  if(a.index%11===0&&a.y<h+100){const side=a.index%22?1:-1,x=a.x+side*a.width*1.6,size=a.scale*12;c.fillStyle='#788c79';c.fillRect(x-size*.09,a.y-size*.7,size*.18,size*.7);polygon(c,ridge?'#638c84':'#6aa394',[[x-size*.65,a.y-size*.5],[x,a.y-size*1.8],[x+size*.65,a.y-size*.5]]);}
+  if(!night&&a.index%11===0&&a.y<h+100){const side=a.index%22?1:-1,x=a.x+side*a.width*1.6,size=a.scale*12;c.fillStyle='#788c79';c.fillRect(x-size*.09,a.y-size*.7,size*.18,size*.7);polygon(c,ridge?'#638c84':'#6aa394',[[x-size*.65,a.y-size*.5],[x,a.y-size*1.8],[x+size*.65,a.y-size*.5]]);}
+  if(a.y<h+130)roadLandmarks(c,state.track,a);
  }
  // Opponents project onto the same curved road and are depth sorted.
- for(const other of state.cars.slice(1).map(car=>({car,dz:car.z-player.z})).filter(v=>v.dz>4&&v.dz<1700).sort((a,b)=>b.dz-a.dz)){
+ const others=state.cars.slice(1);if(ghost)others.push(ghost);
+ for(const other of others.map(car=>({car,dz:car.z-player.z})).filter(v=>v.dz>(v.car.ghost?-12:4)&&v.dz<1700).sort((a,b)=>b.dz-a.dz)){
   const p=projectKartOpponent(other.car,player,points,w,h),x=p.x;
-  kartSprite(c,x,p.y,Math.max(8,p.scale*7),colors[other.car.id],other.car.slip,other.car.boost>0,state.time);
+  if(other.car.ghost&&other.dz<85){
+   // The player's own sprite sits above the road projection. Bring the nearby
+   // ghost to the same contact line so an equal start looks level on screen.
+   p.y-=h*(.29+32/44-.89)*(1-Math.max(0,other.dz)/85);
+  }
+  c.save();if(other.car.ghost)c.globalAlpha=.58;
+  kartSprite(c,x,p.y,Math.max(8,p.scale*7),other.car.ghost?'#a5faf3':colors[other.car.id],other.car.slip,other.car.boost>0,state.time);
   if(p.dz<600){c.font=`600 ${Math.max(10,Math.min(16,w*.016))}px system-ui`;c.textAlign='center';c.fillStyle='#244351';c.fillText(other.car.name,x,p.y-p.scale*6);}
+  c.restore();
  }
  const kartSize=Math.min(w*.2,h*.3,150),px=w*.5+player.slip*w*.025,py=h*.89;
  if(player.drifting){c.save();c.strokeStyle='#26394388';c.lineWidth=kartSize*.06;for(const side of [-1,1]){c.beginPath();c.moveTo(px+side*kartSize*.3,py-5);c.lineTo(px+side*kartSize*.3-player.slip*kartSize*.3,py+kartSize*.35);c.stroke();}c.restore();}
@@ -104,5 +119,11 @@ export function drawKart(canvas,state,{idle=false,reduced=false,drift=driftFeedb
  if((drift.stage==='charging'||drift.stage==='ready')&&!reduced){for(let i=0;i<8;i++){const t=(state.time*4+i*.17)%1;c.fillStyle=drift.stage==='ready'?(i%2?'#b2fff1':'#ffffff'):(i%2?'#ffd681':'#ff9f76');c.fillRect(px+Math.sign(player.slip)*(kartSize*.4+t*kartSize*.3),py-8+t*kartSize*.17,4*(1-t)+1,4*(1-t)+1);}}
  kartSprite(c,px,py,kartSize,colors[0],player.slip,player.boost>0||player.mini>0,state.time);
  if((player.boost>0||player.mini>0)&&!reduced){c.strokeStyle='#edfaff70';c.lineWidth=2;for(let i=0;i<12;i++){const a=i/12*Math.PI*2;c.beginPath();c.moveTo(w/2+Math.cos(a)*w*.38,h/2+Math.sin(a)*h*.38);c.lineTo(w/2+Math.cos(a)*w*.6,h/2+Math.sin(a)*h*.6);c.stroke();}}
- if(!idle){const next=curveAt(track,player.z+220);if(Math.abs(next)>.35){c.save();c.translate(w/2,h*.14);c.fillStyle='#f9f8e9';c.fillRect(-34,-24,68,48);c.font='bold 34px system-ui';c.textAlign='center';c.fillStyle='#31566a';c.fillText(next>0?'↱':'↰',0,13);c.restore();}}
+ const forkDistance=night?NIGHT_FORK.start-player.z%track.length:Infinity;
+ if(!idle&&forkDistance>0&&forkDistance<360){
+  const font=Math.min(22,Math.max(12,w*.023));
+  c.save();c.font='bold '+font+'px system-ui';c.textAlign='center';
+  c.fillStyle='#302d40';c.fillRect(w*.5-font*4.4,h*.10,font*8.8,font*1.7);
+  c.fillStyle='#ffe3a0';c.fillText('↖ 主街   窄巷 ↗',w*.5,h*.10+font*1.18);c.restore();
+ }else if(!idle){const next=curveAt(track,player.z+220);if(Math.abs(next)>.35){c.save();c.translate(w/2,h*.14);c.fillStyle='#f9f8e9';c.fillRect(-34,-24,68,48);c.font='bold 34px system-ui';c.textAlign='center';c.fillStyle='#31566a';c.fillText(next>0?'↱':'↰',0,13);c.restore();}}
 }

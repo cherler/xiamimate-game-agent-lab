@@ -9,9 +9,12 @@ import {createPongOpponent,pongOpponentAction} from '../src/pong-opponent.mjs';
 import { openWindow } from '../src/decisions.mjs';
 import { draw, geometry } from './board.mjs';
 import {PONG_VIEWS,pongAxis,pongTarget,foodEvents} from './arcade-view.mjs';
-import { openStrategy,closeStrategy,watchStrategy,updateStrategyProviders,strategyMusicActive } from './strategy-ui.mjs';
+import { openStrategy,closeStrategy,watchStrategy,updateStrategyProviders,strategyMusicActive,startCardFriend,closeCardFriend } from './strategy-ui.mjs';
+import {initFriendUI,setFriendRoom,setFriendStatus} from './friend-ui.mjs';
+import {startActionFriend,closeActionFriend,actionFriendActive,actionFriendMusicActive} from './peer-action.mjs';
 
-import {openChess,closeChess,watchChess,chessMusicActive} from './chess-ui.mjs';
+import {openChess,closeChess,watchChess,chessMusicActive,startChessFriend,closeChessFriend} from './chess-ui.mjs';
+import {startRaceFriend,closeRaceFriend} from './peer-race.mjs';
 import {openRescue,closeRescue,watchRescue,rescueNotice,rescueMusicActive} from './rescue-ui.mjs';
 import {openKart,closeKart,watchKart,kartMusicActive} from './kart-ui.mjs';
 import {openDance,closeDance,watchDance} from './dance-ui.mjs';
@@ -30,7 +33,7 @@ const instructions={
   snake:['争食 · 避撞','方向键、WASD 或滑动棋盘转向。'],
   pong:['移动左拍回球，先得 7 分或限时内领先获胜。','拖动球拍、按住 ↑ ↓ 或 W S 移动。']
 };
-let game='snake',mode='ready',match,opponent='planner',cap={laya:false,jev:false,rooms:location.protocol.startsWith('http')&&!staticDemo},loaded=false;
+let game='snake',mode='ready',match,opponent='planner',cap={laya:false,jev:false,rooms:location.protocol.startsWith('http')&&!staticDemo,peerRooms:location.protocol.startsWith('http')&&typeof RTCPeerConnection!=='undefined'},loaded=false;
 let humanDir='right',humanY=300,keyY=0,tactic='steady',tacticEpoch=-1,edge=-1;
 let prepared=null, gate=null, request=null, matchId='', nextAt=0, lastTime=0, remainder=0;
 let lastPaint=null,movedAt=0,reader=null,replayData=null,replayCursor=0,items=[],lastHud='',audio=null;
@@ -311,6 +314,7 @@ function navigate(target,updateURL=true,force=false){
  if(updateURL)window.history.replaceState(null,'','#'+target);
  const current=document.querySelector('[data-game][aria-pressed=true]')?.dataset.game;
  if(!force&&current===target&&((GAMES[target]&&!$('arcade').hidden)||!GAMES[target]))return;
+ closeActionFriend();closeRaceFriend();setFriendRoom(null);setFriendStatus('');
  stashArcade();cancelDecision();mode='paused';closeRescue();closeStrategy();closeChess();closeKart();closeDance();closeClassicDance();closeRunner();closeInk();
  $('arcade').hidden=!GAMES[target];$('strategy').hidden=!['cards','chess'].includes(target);$('rescue').hidden=target!=='rescue';
  $('kart').hidden=target!=='kart';$('dance').hidden=target!=='dance';$('runner').hidden=target!=='runner';$('ink').hidden=target!=='ink';
@@ -387,11 +391,31 @@ opponentMenu();restoreArcade('snake');requestAnimationFrame(frame);
 if(['pong','cards','chess','rescue','kart','dance','runner','ink'].includes(location.hash.slice(1)))document.querySelector('[data-game="'+location.hash.slice(1)+'"]').click();
 if(location.protocol.startsWith('http')&&!staticDemo){
   fetch('/api/providers',{signal:AbortSignal.timeout(3500)}).then(r=>r.json()).then(v=>{
-    if(!v.arena)return;cap={...v,rooms:true};loaded=true;updateStrategyProviders(cap);if(mode==='ready'){opponentMenu(true);refresh(true);}
+    if(!v.arena)return;cap={...cap,...v,rooms:true};loaded=true;updateStrategyProviders(cap);if(mode==='ready'){opponentMenu(true);refresh(true);}
   }).catch(()=>{});
 }
 
 window.addEventListener('glimmer-screen-pause',()=>{if(!$('arcade').hidden&&(playing()||mode==='replay')){mode=playing()?'paused':'replay-paused';keyY=0;pongQueue=[];cancelDecision();refresh(true);}});
 initGameScreen();
+const selectedGame=()=>document.querySelector('.switcher [aria-pressed=true]')?.dataset.game||'snake';
+async function leaveFriend(){
+ const target=selectedGame();
+ closeActionFriend(true);closeRaceFriend();
+ if(target==='cards')await closeCardFriend();
+ if(target==='chess')await closeChessFriend();
+ navigate(target,true,true);
+}
+window.addEventListener('glimmer-friend-leave',leaveFriend);
+initFriendUI({currentGame:selectedGame,leave:leaveFriend,enter:async(target,code)=>{
+ if(target==='cards'){await startCardFriend(code);return;}
+ if(target==='chess'){await startChessFriend(code);return;}
+ if(['kart','dance','runner'].includes(target)){await startRaceFriend(target,code);return;}
+ if(['snake','pong','ink'].includes(target)){
+  stashArcade();mode='paused';cancelDecision();closeInk();
+  try{await startActionFriend(target,code);}catch(e){navigate(target,true,true);throw e;}
+  return;
+ }
+ throw Error('此游戏正在接入好友对战');
+}});
 
-soundSystem=initArenaAudio(()=>{const current=document.querySelector('.switcher [aria-pressed=true]')?.dataset.game||'snake';const states={cards:strategyMusicActive,chess:chessMusicActive,rescue:rescueMusicActive,kart:kartMusicActive,runner:runnerMusicActive,ink:inkMusicActive};return {game:current,playing:states[current]?.()??(['snake','pong'].includes(current)&&(mode==='playing'||mode==='replay'))};},(context,bus)=>{audio=context;effectsBus=bus;syncInkFlow();});
+soundSystem=initArenaAudio(()=>{const current=document.querySelector('.switcher [aria-pressed=true]')?.dataset.game||'snake';const states={cards:strategyMusicActive,chess:chessMusicActive,rescue:rescueMusicActive,kart:kartMusicActive,runner:runnerMusicActive,ink:inkMusicActive};return {game:current,playing:actionFriendActive()?actionFriendMusicActive():states[current]?.()??(['snake','pong'].includes(current)&&(mode==='playing'||mode==='replay'))};},(context,bus)=>{audio=context;effectsBus=bus;syncInkFlow();});

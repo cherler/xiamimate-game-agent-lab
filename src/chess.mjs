@@ -30,9 +30,10 @@ function shop(s,actor){
  }
 }
 function xp(p,n){p.xp+=n;while(p.level<10&&p.xp>=LEVEL_XP[p.level]){p.xp-=LEVEL_XP[p.level];p.level++;}if(p.level===10)p.xp=0;}
-export function initChess(seed=1,version=4){
+export function initChess(seed=1,version=4,friendLeague=false){
  if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw Error('开局无效');
  const s={game:'chess',version,seed,seq:0,round:1,roll:0,uid:0,phase:'prep',winner:null,reason:'',log:[],battle:null,lastBattle:null,lastGhost:null,pool:Object.fromEntries(UNIT_LIST.map(c=>[c.id,POOL_COPIES[c.cost]])),players:names.map((name,i)=>({name,hp:100,gold:1,level:1,xp:0,units:[],shop:[],inventory:[],loot:null,locked:false,ready:false,streak:0,placement:null,lastOpponent:null,lastIncome:null,style:['balanced','economy','strength','level'][i%4]}))};
+ if(friendLeague){s.friendLeague=true;s.players[0].name='房主';s.players[1].name='好友';}
  for(let i=0;i<8;i++)shop(s,(i+seed%8)%8);s.pairings=pairings(s);return s;
 }
 function merge(p,type,preferred){
@@ -51,10 +52,14 @@ function battles(s){
   const fightSeed=(s.seed^((s.round*65537+a*977+(b+1)*197)>>>0))>>>0,result=runBattle({version:s.version,seed:fightSeed,round:s.round,players:[{units:own},{units:enemy}]}),pve=b===-1;
   results.push({actor:a,opponent:b,win:result.winner===0,draw:result.winner===-1,damage:result.damage[0],pve,ghost});s.players[a].lastOpponent=b;
   if(!pve&&!ghost){results.push({actor:b,opponent:a,win:result.winner===1,draw:result.winner===-1,damage:result.damage[1],pve:false,ghost:false});s.players[b].lastOpponent=a;}
-  if(a===0)visible={...result,opponent:b,pve,home:own,away:enemy};
-  else if(b===0&&!ghost){// Use the same resolved battle for both seats; transform its frames for the human view.
-   visible={...result,winner:result.winner===-1?-1:1-result.winner,damage:[result.damage[1],result.damage[0]],frames:result.frames.map(f=>({...f,units:f.units.map(u=>({...u,actor:1-u.actor,cell:63-u.cell}))})),stats:result.stats.map(u=>({...u,actor:1-u.actor})),opponent:a,pve:false};
-  }
+  const perspective=seat=>{
+   if(a===seat)return {...result,opponent:b,pve,home:own,away:enemy};
+   if(b!==seat||ghost)return null;
+   return {...result,winner:result.winner===-1?-1:1-result.winner,damage:[result.damage[1],result.damage[0]],frames:result.frames.map(f=>({...f,units:f.units.map(u=>({...u,actor:1-u.actor,cell:63-u.cell}))})),stats:result.stats.map(u=>({...u,actor:1-u.actor})),opponent:a,pve:false};
+  };
+  visible=perspective(0)||visible;
+  if(s.friendLeague)s.guestBattle=perspective(1)||s.guestBattle;
+
  };
  for(const pair of s.pairings)fight(pair.a,pair.b,pair.ghost);
  s.battle={...visible,results};s.phase='battle';
@@ -64,8 +69,19 @@ function settle(s){
  for(const r of results){const p=s.players[r.actor];p.hp=Math.max(0,p.hp-r.damage);if(!r.pve){p.streak=r.draw?0:r.win?Math.max(0,p.streak)+1:Math.min(0,p.streak)-1;if(r.win)p.gold++;}else if(r.win){const ids=Object.keys(ITEMS);p.loot={round:s.round,options:ids.map((id,i)=>({id,roll:noise(s.seed,s.round,r.actor*11+i+203)})).sort((a,b)=>a.roll-b.roll||a.id.localeCompare(b.id)).slice(0,3).map(x=>x.id)};log(s,p.name+'可从三件战利品中选择一件');}}
  const aliveBefore=s.players.filter(p=>p.placement===null).length,dead=s.players.map((p,i)=>({p,i})).filter(({p})=>p.hp===0&&p.placement===null).sort((a,b)=>previousHP[a.i]-previousHP[b.i]||b.i-a.i);
  dead.forEach(({p,i},index)=>{p.placement=aliveBefore-index;s.lastGhost=structuredClone(p.units);for(const u of p.units)s.pool[u.type]+=3**(u.star-1);for(const type of p.shop)if(type)s.pool[type]++;p.units=[];p.shop=[];log(s,p.name+'淘汰 · 第'+p.placement+'名');});
+ if(s.friendLeague){
+  const b=s.guestBattle;
+  s.guestLastBattle={round:s.round,results,stats:b.stats,winner:b.winner,damage:b.damage,opponent:b.opponent,pve:b.pve};
+  delete s.guestBattle;
+ }
  s.lastBattle={round:s.round,results,stats:s.battle.stats,winner:s.battle.winner,damage:s.battle.damage,opponent:s.battle.opponent,pve:s.battle.pve};
  const alive=s.players.map((p,i)=>p.hp>0?i:null).filter(i=>i!==null);
+ if(s.friendLeague && (s.players[0].hp<=0||s.players[1].hp<=0||s.round>=40)){
+  const [a,b]=s.players;
+  s.winner=a.hp!==b.hp?(a.hp>b.hp?0:1):a.placement!=null&&b.placement!=null&&a.placement!==b.placement?(a.placement<b.placement?0:1):-1;
+  s.reason=s.round>=40?'决胜轮 · 比较双方剩余生命':'好友棋手淘汰';
+  s.phase='ended';return;
+ }
  if(alive.length<=1||s.players[0].hp<=0||s.round>=40){
   const order=alive.sort((a,b)=>s.players[b].hp-s.players[a].hp||a-b);if(alive.length===1)s.players[alive[0]].placement=1;
   if(s.round>=40)order.forEach((i,k)=>s.players[i].placement=k+1);
@@ -190,3 +206,24 @@ function adaptiveChessPlan(s,actor,style){
 }
 export function chessPacket(s,actor){const p=s.players[actor];return {state:{round:s.round,yourHP:p.hp,gold:p.gold,population:p.level,owned:p.units.map(u=>({type:u.type,stars:u.star})),shop:p.shop},questions:{move:{type:'choice',instructions:'Choose an economy plan for an eight-player auto battler.',criteria:{balanced:'Buy useful copies, preserve interest.',economy:'Save for interest.',strength:'Spend to protect health.',level:'Prioritize population and higher-cost units.'}}}};}
 export function chessView(s,actor){const t=structuredClone(s);delete t.seed;delete t.roll;delete t.uid;delete t.pool;t.players.forEach((p,i)=>{if(i!==actor)delete p.shop;});return t;}
+
+// Project the home player to index 0, as in the ordinary eight-player board.
+// Battle frames already use team-local ids 0 and 1, independent of league seats.
+export function friendChessView(state,actor){
+ const {guestBattle,guestLastBattle,battle,lastBattle,players,seed,pool,uid,roll,...publicState}=state;
+ const index=id=>actor===1&&(id===0||id===1)?1-id:id;
+ const view=structuredClone({...publicState,players:players.map((_,i)=>{
+  const seat=index(i),p=players[seat];
+  const {shop,loot,...visible}=p;
+  return {...visible,name:i===0?'你':i===1?'好友':p.name,lastOpponent:index(p.lastOpponent),...(i===0?{shop,loot}:{})};
+ })});
+ view.winner=index(view.winner);
+ view.pairings=view.pairings.map(pair=>({...pair,a:index(pair.a),b:index(pair.b)}));
+ function ownBattle(battle,results){
+  if(!battle)return null;
+  return structuredClone({...battle,opponent:index(battle.opponent),results:results.map(r=>({...r,actor:index(r.actor),opponent:index(r.opponent)}))});
+ }
+ view.battle=state.phase==='battle'?ownBattle(actor===1?guestBattle:battle,battle.results):null;
+ view.lastBattle=lastBattle?ownBattle(actor===1?guestLastBattle:lastBattle,lastBattle.results):null;
+ return view;
+}

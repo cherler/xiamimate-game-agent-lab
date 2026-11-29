@@ -14,7 +14,7 @@ export function geometry(canvas,game,view='left'){
   const edge=Math.min(w-23,h-23),scale=game==='snake'?edge/SIDE:edge/3.75;
   return {x:(w-(game==='snake'?SIDE:3)*scale)/2,y:(h-(game==='snake'?SIDE:3)*scale)/2,scale,w,h};
 }
-export function draw(canvas,s,{selected=-1,previous=null,progress=1,view='left',effects=[],headTrace=[],shotTrace=[],now=0,reduced=false}={}){
+export function draw(canvas,s,{selected=-1,previous=null,progress=1,view='left',effects=[],headTrace=[],shotTrace=[],now=0,reduced=false,player=0}={}){
   const g=geometry(canvas,s.game,view),dpr=Math.min(2,window.devicePixelRatio||1);
   const pw=Math.round(g.w*dpr),ph=Math.round(g.h*dpr);
   if(pw!==canvas.width||ph!==canvas.height){canvas.width=pw;canvas.height=ph;}
@@ -93,9 +93,9 @@ export function draw(canvas,s,{selected=-1,previous=null,progress=1,view='left',
     if(s.lastHit&&s.tick-s.lastHit.tick<14){const age=s.tick-s.lastHit.tick;c.globalAlpha=1-age/14;c.strokeStyle=ink[s.lastHit.kind];c.lineWidth=4;c.beginPath();c.arc(s.lastHit.side===0?47:953,s.paddles[s.lastHit.side],reduced?22:14+age*2,0,Math.PI*2);c.stroke();c.globalAlpha=1;}
     c.restore();
     if(s.serve){const [x,y]=pongPoint(view,500,300);c.fillStyle='#e4f2ef';c.font='600 17px system-ui';c.textAlign='center';c.fillText('准备接球',g.x+x*g.scale,g.y+y*g.scale-28);}
-    const [px,py]=pongPoint(view,88,s.paddles[0]);c.fillStyle=color[0];c.font='700 12px system-ui';c.textAlign='center';c.fillText('你',g.x+px*g.scale,g.y+py*g.scale+4);
+    const [px,py]=pongPoint(view,player===0?88:912,s.paddles[player]);c.fillStyle=color[player];c.font='700 12px system-ui';c.textAlign='center';c.fillText('你',g.x+px*g.scale,g.y+py*g.scale+4);
     if(s.version>=3){
-      for(const i of [0,1]){const hit=s.lastHit?.side===i&&s.tick-s.lastHit.tick<48&&s.lastHit.kind!=='normal'?s.lastHit.kind:null,kind=hit||s.armed[i];if(!kind)continue;const [x,y]=pongPoint(view,i===0?145:855,s.paddles[i]);c.fillStyle=ink[kind];c.font='700 12px system-ui';c.textAlign='center';c.fillText((hit?(i===0?'你 · ':'对手 · '):'待击 · ')+(kind==='power'?'快球':'旋球'),g.x+x*g.scale,g.y+y*g.scale-12);}
+      for(const i of [0,1]){const hit=s.lastHit?.side===i&&s.tick-s.lastHit.tick<48&&s.lastHit.kind!=='normal'?s.lastHit.kind:null,kind=hit||s.armed[i];if(!kind)continue;const [x,y]=pongPoint(view,i===0?145:855,s.paddles[i]);c.fillStyle=ink[kind];c.font='700 12px system-ui';c.textAlign='center';c.fillText((hit?(i===player?'你 · ':'对手 · '):'待击 · ')+(kind==='power'?'快球':'旋球'),g.x+x*g.scale,g.y+y*g.scale-12);}
     }
   }
 }

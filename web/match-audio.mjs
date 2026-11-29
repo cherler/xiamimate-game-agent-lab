@@ -15,6 +15,10 @@ function tone(context, bus, at, wave, startHz, endHz, duration, volume) {
 }
 
 const cues = {
+  'fruit-slice':       [[0, 'triangle', 1150, 240, .065, .09], [.025, 'sine', 470, 650, .08, .07]],
+  'fruit-juice':       [[0, 'sine', 660, 880, .10, .11], [.07, 'sine', 880, 1100, .09, .095], [.14, 'sine', 1100, 1320, .15, .085]],
+  'harbor-fit':        [[0, 'triangle', 430, 250, .07, .10], [.04, 'sine', 700, 680, .06, .065]],
+  'harbor-delivered':  [[0, 'triangle', 523, 523, .13, .1], [.12, 'triangle', 659, 659, .12, .09], [.24, 'sine', 784, 784, .22, .09]],
   'bubble-fire':       [[0, 'sine', 380, 710, .08, .095]],
   'bubble-wall':       [[0, 'sine', 640, 530, .065, .065]],
   'bubble-pop':        [[0, 'sine', 700, 980, .09, .12], [.055, 'sine', 940, 1250, .09, .085]],

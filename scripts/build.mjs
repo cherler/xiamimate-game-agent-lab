@@ -12,7 +12,7 @@ const styles=[
  ['style'],['tabletop','cards chess'],['card-table','cards chess'],['card-effects','cards'],['chess-ui','chess'],
  ['rescue','rescue'],['gameplay','cards chess rescue'],['motion-games','kart dance runner'],['rhythm-runner','dance runner'],
  ['game-screen'],['audio'],['play-first'],['mobile-playfield'],['audit-polish'],['ink','ink'],['friend'],
- ['runner-records','runner'],['bubble','bubble']
+ ['runner-records','runner'],['bubble','bubble'],['fruit','fruit'],['build','build']
 ];
 const css=await Promise.all(styles.map(([name])=>fs.readFile(path.join(project,'web',name+'.css'),'utf8')));
 const options={absWorkingDir:project,entryPoints:['web/app.mjs'],bundle:true,write:false,target:'es2022',minify:true,assetNames:'assets/music/[name]-[hash]'};

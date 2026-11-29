@@ -5,7 +5,8 @@ import {initFriendUI,setFriendRoom,setFriendStatus} from './friend-ui.mjs';
 const games={
  snake:()=>import('./snake-arcade.mjs'),pong:()=>import('./pong-arcade.mjs'),cards:()=>import('./strategy-ui.mjs'),chess:()=>import('./chess-ui.mjs'),
  rescue:()=>import('./rescue-ui.mjs'),kart:()=>import('./kart-ui.mjs'),dance:()=>import('./dance-ui.mjs'),
- runner:()=>import('./runner-ui.mjs'),ink:()=>import('./ink-ui.mjs'),bubble:()=>import('./bubble-ui.mjs')
+ runner:()=>import('./runner-ui.mjs'),ink:()=>import('./ink-ui.mjs'),bubble:()=>import('./bubble-ui.mjs'),
+ fruit:()=>import('./fruit-ui.mjs'),build:()=>import('./harbor-ui.mjs')
 };
 const roots={snake:'arcade',pong:'arcade',cards:'strategy',chess:'strategy',bubble:'bubble-root'};
 const $=id=>document.getElementById(id);
@@ -77,7 +78,7 @@ async function navigate(target,params=null,{record=null,changeHash=false,force=f
   showRoot(game);current={game,key,module,replay:!!record};
   if(record){module.setProviders?.(providers);module.watchGame(record,providers);history.replaceState(null,'','#'+game);}
   else if(['snake','pong','cards'].includes(game))module.openGame(game,providers);
-  else if(game==='runner'||game==='bubble')module.openGame(params);
+  else if(['runner','bubble','build'].includes(game))module.openGame(params);
   else module.openGame();
   if(game==='runner'&&!record&&location.hash.startsWith('#runner')){current.key=location.hash.slice(1);requested=current.key;}
   selectTab(game);sound.announce();sound.sync();notice('');
@@ -91,7 +92,7 @@ async function navigate(target,params=null,{record=null,changeHash=false,force=f
 }
 function openLocation(){
  const [game,query]=location.hash.slice(1).split('?',2);
- const params=query&&['bubble','runner'].includes(game)?new URLSearchParams(query):null;
+ const params=query&&['bubble','runner','build'].includes(game)?new URLSearchParams(query):null;
  void navigate(game,params);
 }
 for(const tab of tabs)tab.onclick=()=>navigate(tab.dataset.game,null,{changeHash:true});

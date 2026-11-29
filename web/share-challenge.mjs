@@ -13,12 +13,12 @@ export function challengeURL(game, params, location = window.location) {
 }
 
 // Some embedded browsers support neither the system share sheet nor clipboard access.
-function showSelectableLink(title, url) {
+function showSelectableLink(title, url, caption) {
   const dialog = document.createElement('dialog');
   dialog.className = 'challenge-link';
   dialog.setAttribute('aria-label', title);
   const label = document.createElement('label');
-  label.textContent = '复制挑战链接';
+  label.textContent = caption;
   const field = document.createElement('input');
   field.type = 'url';
   field.readOnly = true;
@@ -36,7 +36,7 @@ function showSelectableLink(title, url) {
   field.select();
 }
 
-export async function shareChallenge(title, url) {
+export async function shareChallenge(title, url, caption = '复制挑战链接') {
   if (navigator.share) {
     try {
       await navigator.share({title, url});
@@ -49,7 +49,7 @@ export async function shareChallenge(title, url) {
     await navigator.clipboard.writeText(url);
     return 'copied';
   } catch {
-    showSelectableLink(title, url);
+    showSelectableLink(title, url, caption);
     return 'manual';
   }
 }

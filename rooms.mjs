@@ -7,19 +7,74 @@ const token=()=>randomBytes(24).toString('hex');
 function config(value){const faction=value?.faction||'W',deck=value?.deck||STARTERS[faction];if(!validateDeck(faction,deck))throw Error('卡组无效');return {faction,deck};}
 export class RoomStore {
  constructor(){this.rooms=new Map();}
+ expireIdleRooms(){
+  const now=Date.now();
+  for(const [id,room] of this.rooms){
+   const ttl=room.named && !room.match ? 2*60_000 : 6*3600_000;
+   if(now-room.touched>ttl)this.rooms.delete(id);
+  }
+ }
  create(game,settings){
   if(!['cards','chess'].includes(game))throw Error('房间游戏无效');
-  for(const [id,r] of this.rooms)if(Date.now()-r.touched>6*3600_000)this.rooms.delete(id);
+  this.expireIdleRooms();
+  let code;
+  do{
+   code=game==='cards'?String(randomInt(1_000_000)).padStart(6,'0'):randomBytes(3).toString('hex').toUpperCase();
+  }while(this.rooms.has(code));
+  return this.openRoom(code,game,settings,token(),false);
+ }
+ openRoom(code,game,settings,seatToken,named){
   if(this.rooms.size>=50)throw Error('房间已满，请稍后重试');
-  let code;do{code=randomBytes(3).toString('hex').toUpperCase();}while(this.rooms.has(code));
-  const auth=token();this.rooms.set(code,{game,touched:Date.now(),tokens:[auth],configs:[game==='cards'?config(settings):{}],match:null,record:null,deadline:null,seatSeq:[0,0],phaseSeq:0,recent:[]});
-  return {code,token:auth,actor:0};
+  const cfg=game==='cards'?config(settings):{};
+  this.rooms.set(code,{
+   game,named,touched:Date.now(),tokens:[seatToken],configs:[cfg],match:null,
+   deadline:null,seatSeq:[0,0],phaseSeq:0,recent:[]
+  });
+  return {code,token:seatToken,actor:0};
  }
- join(code,settings){const r=this.rooms.get(code);if(!r||r.tokens.length!==1)throw Error('房间不存在或已经满员');
+ matchCards(code,settings,seatToken){
+  if(typeof code!=='string'||!/^\d{6}$/.test(code))throw Error('请输入六位数字房号');
+  if(typeof seatToken!=='string'||!/^[a-f0-9]{48}$/.test(seatToken))throw Error('房间凭据无效');
+  this.expireIdleRooms();
+  const room=this.rooms.get(code);
+  if(!room)return this.openRoom(code,'cards',settings,seatToken,true);
+  if(room.game!=='cards')throw Error('这个房号已被使用');
+  const actor=room.tokens.indexOf(seatToken);
+  if(actor!==-1)return {code,token:seatToken,actor};
+  return this.join(code,{...settings,game:'cards'},seatToken);
+ }
+ join(code,settings,seatToken=token()){
+  const r=this.rooms.get(code);
+  if(!r||r.tokens.length!==1)throw Error('房间不存在或已经满员');
   if(settings?.game&&settings.game!==r.game)throw Error('请先切换到房间对应的游戏再加入');
-  const cfg=r.game==='cards'?config(settings):{},auth=token();r.tokens.push(auth);r.configs.push(cfg);r.match=beginStrategy(r.game,randomInt(0x100000000),r.configs,r.game==='chess'?'glimmer-1':'glimmer-3');r.touched=Date.now();r.deadline=Date.now()+(r.game==='cards'?60000:45000);return {code,token:auth,actor:1};
+  const cfg=r.game==='cards'?config(settings):{};
+  const configs=[...r.configs,cfg];
+  const format=r.named?'glimmer-4':r.game==='chess'?'glimmer-1':'glimmer-3';
+  const match=beginStrategy(r.game,randomInt(0x100000000),configs,format);
+  r.tokens.push(seatToken);
+  r.configs=configs;
+  r.match=match;
+  r.touched=Date.now();
+  r.deadline=r.touched+(r.game==='cards'?60000:45000);
+  return {code,token:seatToken,actor:1};
  }
- get(code,auth){const r=this.rooms.get(code),actor=r?.tokens.indexOf(auth);if(!r||actor<0||actor===undefined)throw Error('房间凭据无效');return {r,actor};}
+ get(code,auth){
+  const r=this.rooms.get(code);
+  if(!r)throw Error('房间已关闭');
+  if(typeof auth!=='string')throw Error('房间凭据无效');
+  const actor=r.tokens.indexOf(auth);
+  if(actor<0)throw Error('房间凭据无效');
+  return {r,actor};
+ }
+ leave(code,auth){
+  const {r,actor}=this.get(code,auth);
+  if(!r.match||r.match.state.winner===null)this.rooms.delete(code);
+  else{
+   r.tokens[actor]=null;
+   if(r.tokens.every(t=>t===null))this.rooms.delete(code);
+  }
+  return {left:true};
+ }
  advance(r,actor,action){
   const s=advanceStrategy(r.match,actor,action);
   if(r.game==='cards'){const cue=cardPresentation(s);if(cue){r.recent.push({cue,views:[cardView(s,0),cardView(s,1)]});r.recent=r.recent.slice(-24);}}

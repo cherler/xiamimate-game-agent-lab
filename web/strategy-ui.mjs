@@ -99,7 +99,7 @@ function renderCards(){
  const available=s?cardActions(s,actor):[],done=ownTurn&&!available.some(a=>a.type!=='end'),isUnit=info?.kind==='unit'&&!!selectedHand;
  const status=presenting?'效果结算中':finished?(s.winner===-1?'平局':s.winner===actor?'胜利':'落败'):opening?'起手牌':recordToWatch?'回放':ownTurn?'你的回合':'对手回合';
  function slots(side){const units=s.players[side].board,ours=side===actor;return units.map(u=>unitCard(u,side)).join('')+Array.from({length:5-units.length},(_,i)=>{const ready=ours&&i===0&&isUnit&&!!noTarget&&canAct();return `<${ready?'button':'div'} class="board-slot ${ready?'drop-ready':''} ${ours&&i===0&&ownTurn&&!selected&&available.some(a=>a.type==='play'&&cardInfo(p.hand.find(c=>c.uid===a.uid)?.cardId)?.kind==='unit')?'empty-ready':''}" ${ready?'data-drop="unit" id="card-play" aria-label="放入战场"':''}>${ready?`<span class="summon-ghost">${portrait(info.id)}${statIcons(info.attack,info.health)}</span>${glyph('plus')}`:glyph(ours?'plus':'shield')}</${ready?'button':'div'}>`;}).join('');}
- root().innerHTML=`<div class="card-topbar"><h1>微光牌局</h1>${!room&&!recordToWatch&&opponent==='rule'?`<span class="card-level-tag">${{practice:'练习对手',standard:'标准对手',challenge:'挑战对手'}[cardDifficulty]}</span>`:''}<div class="deck-selects"><select id="card-faction" aria-label="你的阵营" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${Object.entries(HEROES).map(([id,h])=>`<option value="${id}" ${shownFaction===id?'selected':''}>${h.faction}</option>`).join('')}</select><select id="card-preset" aria-label="卡组" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${room||recordToWatch?`<option selected>${recordToWatch?'回放卡组':'好友局卡组'}</option>`:''}${PRESETS.filter(d=>d.faction===shownFaction).map(d=>`<option value="${d.id}" ${!room&&!recordToWatch&&deckKey===d.id?'selected':''}>${d.name}</option>`).join('')}<option value="custom" ${!room&&!recordToWatch&&deckKey==='custom'?'selected':''}>我的自组卡牌</option>${savedDraft()?`<option value="draft" ${!room&&!recordToWatch&&deckKey==='draft'?'selected':''}>我的轮抽卡组</option>`:''}</select></div><div class="card-toolbar"><button class="quiet" id="card-library">${glyph('cards')}<span>图鉴</span></button><button class="quiet" id="card-draft" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${glyph('swap')}<span>轮抽</span></button><button class="quiet" id="card-settings" aria-label="卡组与对战设置">${glyph('gear')}</button></div></div>
+ root().innerHTML=`<div class="card-topbar"><h1>微光牌局</h1>${!room&&!recordToWatch&&opponent==='rule'?`<span class="card-level-tag">${{practice:'练习对手',standard:'标准对手',challenge:'挑战对手'}[cardDifficulty]}</span>`:''}<div class="deck-selects"><select id="card-faction" aria-label="你的阵营" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${Object.entries(HEROES).map(([id,h])=>`<option value="${id}" ${shownFaction===id?'selected':''}>${h.faction}</option>`).join('')}</select><select id="card-preset" aria-label="卡组" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${room||recordToWatch?`<option selected>${recordToWatch?'回放卡组':'好友局卡组'}</option>`:''}${PRESETS.filter(d=>d.faction===shownFaction).map(d=>`<option value="${d.id}" ${!room&&!recordToWatch&&deckKey===d.id?'selected':''}>${d.name}</option>`).join('')}<option value="custom" ${!room&&!recordToWatch&&deckKey==='custom'?'selected':''}>我的自组卡牌</option>${savedDraft()?`<option value="draft" ${!room&&!recordToWatch&&deckKey==='draft'?'selected':''}>我的轮抽卡组</option>`:''}</select></div><div class="card-toolbar">${cap.rooms&&!room?'<button class="quiet" id="card-friends">好友对战</button>':''}<button class="quiet" id="card-library">${glyph('cards')}<span>图鉴</span></button><button class="quiet" id="card-draft" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>${glyph('swap')}<span>轮抽</span></button><button class="quiet" id="card-settings" aria-label="卡组与对战设置">${glyph('gear')}</button></div></div>
  ${timelineHTML(actionHistory,actor)}<section class="card-table visual-table ${ownTurn?'your-turn':'their-turn'} ${opening?'opening-table':''} ${selected?'has-selection':''}" aria-label="卡牌战场">
  ${s?`${heroHTML(s,1-actor)}<div class="battle-row enemy-row">${slots(1-actor)}</div>
  <div class="table-divider"><span class="round-medallion">${glyph('sun')}<b>${Math.max(p.turns,enemy.turns)||1}</b></span><span class="turn-indicator" role="status">${glyph(opening?'cards':ownTurn?'sun':'moon')}${status}${!ownTurn&&!opening&&!finished?'<i class="thinking-dots">•••</i>':''}</span><div class="turn-actions">${s.version>=4&&selectedHand&&!opening&&available.some(a=>a.type==='cycle'&&a.uid===selected)?`<button id="card-cycle" class="table-small card-cycle" aria-label="调度所选手牌，消耗 1 能量，换抽 1 张" title="1 能量：手牌放回牌库底，换抽一张" ${canAct()&&available.some(a=>a.type==='cycle'&&a.uid===selected)?'':'disabled'}>${glyph('swap')}<span>调度</span> <b>1 ${glyph('gem')}</b></button>`:''}${selected?`<button id="card-cancel" class="table-small" aria-label="取消选择">${glyph('cross')}</button>${info?`<button id="card-inspect" class="table-small" aria-label="查看所选卡牌">${glyph('eye')}</button>`:''}`:''}${opening?`<button class="turn-button opening-start" id="card-keep" ${!canAct()||s.kept[actor]?'disabled':''}>${glyph('arrow')}<b>${s.kept[actor]?'等待':'开局'}</b>${mulligan.size?`<span>${glyph('swap')}${mulligan.size}</span>`:''}</button>`:`<button class="turn-button ${done?'turn-complete':''}" id="card-end" ${!canAct()||!ownTurn||finished?'disabled':''}>${glyph(done?'check':'arrow')}<b>结束回合</b></button>`}</div></div>
@@ -120,9 +120,9 @@ function renderCards(){
  bind('card-cycle',()=>{const action=available.find(a=>a.type==='cycle'&&a.uid===selected);if(action)apply(action);});
  bind('card-power-alt',()=>{const action=available.find(a=>a.type==='power'&&a.mode);if(action)apply(action);});
  bind('card-power',()=>{const options=cardActions(s,actor).filter(a=>a.type==='power'&&!a.mode);if(options.length===1&&options[0].target===null)apply(options[0]);else{selected=selected==='power'?null:'power';render();}});
- bind('card-cancel',()=>{selected=null;render();});bind('card-inspect',()=>inspectCard(selectedUnit||selectedHand));bind('card-again',newMatch);bind('card-leave',newMatch);
+ bind('card-cancel',()=>{selected=null;render();});bind('card-inspect',()=>inspectCard(selectedUnit||selectedHand));bind('card-again',()=>room?leaveCardRoom():newMatch());bind('card-leave',leaveCardRoom);
  bind('card-faction',e=>{faction=e.target.value;deckKey=PRESETS.find(d=>d.faction===faction).id;newMatch();},'change');bind('card-preset',e=>{deckKey=e.target.value;newMatch();},'change');
- bind('card-library',()=>editDeck(false));bind('card-draft',startDraft);bind('card-settings',cardSettings);
+ bind('card-friends',()=>cardSettings(true));bind('card-library',()=>editDeck(false));bind('card-draft',startDraft);bind('card-settings',()=>cardSettings());
  root().querySelectorAll('[data-action-history]').forEach(b=>b.onclick=()=>showActionHistory(Number(b.dataset.actionHistory)));
  bindTableGestures(root(),{select:id=>{selected=id;render();},actions:()=>actionForSelection(state()),act:apply});
  const hand=root().querySelector('.hand'),picked=hand?.querySelector('.chosen:not(.opening-card)');if(picked){const a=hand.getBoundingClientRect(),b=picked.getBoundingClientRect();if(b.left<a.left)hand.scrollLeft-=a.left-b.left+5;else if(b.right>a.right)hand.scrollLeft+=b.right-a.right+5;}
@@ -132,14 +132,37 @@ function inspectCard(value){
  dialog.innerHTML=`<button class="quiet inspect-close" id="inspect-close" aria-label="关闭卡牌">${glyph('cross')}</button><article class="collection-card ${palette(c.id)}"><div class="collection-top"><b>${c.cost} ${glyph('gem')}</b><span>${c.faction}</span></div>${portrait(c.id)}<h3>${c.name}</h3><p>${c.effect}</p><dl class="keyword-glossary">${Object.entries(KEYWORDS).filter(([word])=>c.effect.includes(word)).map(([word,text])=>`<div><dt>${word}</dt><dd>${text}</dd></div>`).join('')}</dl><div class="inspect-stats">${c.kind==='unit'?statIcons(value.attack??c.attack,value.hp??c.health):glyph('spark')}</div></article>`;
  dialog.querySelector('#inspect-close').onclick=()=>dialog.close();dialog.onclose=()=>render();dialog.showModal();
 }
-function cardSettings(){
+function friendRoomSettings(){
+ if(room)return '<p>房间 '+escape(room.code)+'</p>';
+ if(!cap.rooms)return '<p>同一 Wi-Fi 内打开主机的好友局入口即可联机。</p><button class="secondary" id="room-create" disabled>需要房间服务</button>';
+ return `<form id="friend-match"><label for="room-code">两人输入同一房号</label><div class="room-join">
+   <input id="room-code" inputmode="numeric" maxlength="6" pattern="[A-Fa-f0-9]{6}" required autocomplete="off" placeholder="六位数字" aria-label="房间码">
+   <button class="secondary" id="room-join" type="submit">进入房间</button>
+  </div></form><button class="quiet" id="room-create">随机建房</button>`;
+}
+function cardSettings(focusRoom=false){
  const dialog=root().querySelector('#deck-dialog'),s=state();dialog.className='settings-dialog';
- dialog.innerHTML=`<div class="deck-heading"><h2>牌组与对战</h2><button id="settings-close" class="quiet" aria-label="关闭设置">${glyph('cross')}</button></div><div class="settings-grid"><section class="table-settings"><label for="card-rival">对手卡组</label><select id="card-rival" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}><option value="auto">随机预组</option>${PRESETS.map(d=>`<option value="${d.id}" ${rivalDeck===d.id?'selected':''}>${d.name}</option>`).join('')}</select><label for="card-opponent">对手</label><select id="card-opponent" ${room||s?.phase==='play'&&s.winner===null?'disabled':''}><option value="rule" ${opponent==='rule'?'selected':''}>规则对手</option><option value="laya" ${opponent==='laya'?'selected':''} ${!cap.laya?'disabled':''}>Laya${cap.laya?'':'（需本机服务）'}</option></select><label for="card-difficulty">规则对手难度</label><select id="card-difficulty" ${room||recordToWatch||opponent!=='rule'||s?.phase==='play'&&s.winner===null?'disabled':''}>${[['practice','练习 · 熟悉出牌'],['standard','标准 · 认真对练'],['challenge','挑战 · 连续计算']].map(([id,label])=>`<option value="${id}" ${cardDifficulty===id?'selected':''}>${label}</option>`).join('')}</select><div class="table-buttons"><button class="secondary" id="deck-edit" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>编辑卡组</button><button class="secondary" id="card-new">${room?'返回单人':'重新开局'}</button><button class="quiet" id="card-export" ${!s||room&&s.winner===null?'disabled':''}>导出回放</button></div></section><section class="room-controls"><h2>好友对战</h2>${room?'<p>房间 '+escape(room.code)+'</p>':`<button class="secondary" id="room-create" ${!cap.rooms?'disabled title="好友房间需要联机服务"':''}>创建房间</button><div class="room-join"><input id="room-code" maxlength="6" placeholder="六位房间码" aria-label="房间码"><button class="quiet" id="room-join" ${!cap.rooms?'disabled title="好友房间需要联机服务"':''}>加入</button></div>`}</section></div><details class="match-record"><summary>对局记录</summary><p>${escape(lastAI||enemyDeckName)}</p><ol>${(s?.log||[]).slice(-8).reverse().map(x=>'<li>'+escape(x)+'</li>').join('')}</ol></details>`;
- const close=()=>dialog.close();dialog.querySelector('#settings-close').onclick=close;dialog.onclose=()=>render();
+ dialog.innerHTML=`<div class="deck-heading"><h2>牌组与对战</h2><button id="settings-close" class="quiet" aria-label="关闭设置">${glyph('cross')}</button></div><div class="settings-grid"><section class="table-settings"><label for="card-rival">对手卡组</label><select id="card-rival" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}><option value="auto">随机预组</option>${PRESETS.map(d=>`<option value="${d.id}" ${rivalDeck===d.id?'selected':''}>${d.name}</option>`).join('')}</select><label for="card-opponent">对手</label><select id="card-opponent" ${room||s?.phase==='play'&&s.winner===null?'disabled':''}><option value="rule" ${opponent==='rule'?'selected':''}>规则对手</option><option value="laya" ${opponent==='laya'?'selected':''} ${!cap.laya?'disabled':''}>Laya${cap.laya?'':'（需本机服务）'}</option></select><label for="card-difficulty">规则对手难度</label><select id="card-difficulty" ${room||recordToWatch||opponent!=='rule'||s?.phase==='play'&&s.winner===null?'disabled':''}>${[['practice','练习 · 熟悉出牌'],['standard','标准 · 认真对练'],['challenge','挑战 · 连续计算']].map(([id,label])=>`<option value="${id}" ${cardDifficulty===id?'selected':''}>${label}</option>`).join('')}</select><div class="table-buttons"><button class="secondary" id="deck-edit" ${room||recordToWatch||s?.phase==='play'&&s.winner===null?'disabled':''}>编辑卡组</button><button class="secondary" id="card-new">${room?'返回单人':'重新开局'}</button><button class="quiet" id="card-export" ${!s||room&&s.winner===null?'disabled':''}>导出回放</button></div></section><section class="room-controls"><h2>好友对战</h2>${friendRoomSettings()}</section></div><details class="match-record"><summary>对局记录</summary><p>${escape(lastAI||enemyDeckName)}</p><ol>${(s?.log||[]).slice(-8).reverse().map(x=>'<li>'+escape(x)+'</li>').join('')}</ol></details>`;
+ const close=()=>dialog.close();
+ const enterTable=()=>{
+  close();
+  if(document.body.classList.contains('screen-settings-open'))document.getElementById('screen-settings-close')?.click();
+ };
+ dialog.querySelector('#settings-close').onclick=close;dialog.onclose=()=>render();
  bind('card-rival',e=>{rivalDeck=e.target.value;close();newMatch();},'change');bind('card-opponent',e=>{opponent=e.target.value;close();newMatch();},'change');
  bind('card-difficulty',e=>{cardDifficulty=e.target.value;try{localStorage.setItem('glimmer-card-difficulty',cardDifficulty);}catch{}close();newMatch();},'change');
- bind('card-new',()=>{close();newMatch();});bind('deck-edit',()=>{dialog.onclose=null;dialog.close();editDeck(true);});bind('card-export',exportRecord);
- bind('room-create',()=>{close();enterRoom(false);});bind('room-join',()=>{const code=dialog.querySelector('#room-code').value;enterRoom(true,code);close();});dialog.showModal();updateRoomClock();
+ bind('card-new',()=>{close();if(room)leaveCardRoom();else newMatch();});bind('deck-edit',()=>{dialog.onclose=null;dialog.close();editDeck(true);});bind('card-export',exportRecord);
+ bind('room-create',()=>{enterTable();enterRoom(false);});
+ bind('friend-match',e=>{
+  e.preventDefault();
+  const code=dialog.querySelector('#room-code').value.trim().toUpperCase();
+  enterTable();
+  if(/^\d{6}$/.test(code))matchFriend(code);
+  else enterRoom(true,code);
+ },'submit');
+ dialog.showModal();
+ if(focusRoom)dialog.querySelector('#room-code')?.focus();
+ updateRoomClock();
 }
 function bind(id,fn,event='click'){root().querySelector('#'+id)?.addEventListener(event,fn);}
 function render(){if(!active||kind==='cards'&&root().querySelector('#deck-dialog[open]'))return;if(kind==='cards')renderCards();else renderChess();updateRoomClock();}
@@ -198,11 +221,56 @@ async function pump(){
  }
  if(gen===generation){busy=false;flushSelection();saveCard();render();}
 }
+let pendingSeat=null;
+function seatFor(code){
+ if(pendingSeat?.code===code)return pendingSeat.token;
+ try{
+  const prior=JSON.parse(sessionStorage.getItem('cards-room-pending'));
+  if(prior?.code===code&&/^[a-f0-9]{48}$/.test(prior.token))return prior.token;
+ }catch{}
+ const bytes=crypto.getRandomValues(new Uint8Array(24));
+ pendingSeat={code,token:Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')};
+ try{sessionStorage.setItem('cards-room-pending',JSON.stringify(pendingSeat));}catch{}
+ return pendingSeat.token;
+}
+async function matchFriend(code){
+ const gen=generation,credential=seatFor(code);
+ try{
+  const response=await fetch('/api/card-match',{
+   method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+credential},
+   signal:AbortSignal.timeout(5000),body:JSON.stringify({code,...config()})
+  });
+  const seat=await response.json();
+  if(gen!==generation)return;
+  if(!response.ok)throw Error(seat.error||'房间无法连接');
+  saveCard();
+  connectRoom(seat);
+  pendingSeat=null;
+  try{sessionStorage.removeItem('cards-room-pending');}catch{}
+ }catch(error){
+  if(gen===generation){message=error.message;render();}
+ }
+}
+async function leaveCardRoom(){
+ if(!room)return;
+ const leaving=room;
+ try{
+  await roomRequest('leave','POST',{});
+ }catch(error){
+  if(!['房间已关闭','房间凭据无效'].includes(error.message)){
+   if(active&&room===leaving){message='退出未成功，请重试';render();}
+   return;
+  }
+ }
+ if(!active||room!==leaving)return;
+ rememberRoom(null);
+ openStrategy('cards',cap);
+}
 async function enterRoom(join,roomCode){
  if(busy&&room)return;
  const code=(roomCode??root().querySelector('#room-code')?.value??'').trim().toUpperCase();
  const gen=generation;
- try{const r=await fetch(join?'/api/rooms/'+code+'/join':'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({game:kind,...config()})});const data=await r.json();if(gen!==generation)return;if(!r.ok)throw Error(data.error||'房间无法连接');connectRoom(data);}
+ try{const r=await fetch(join?'/api/rooms/'+code+'/join':'/api/rooms',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({game:kind,...config()})});const data=await r.json();if(gen!==generation)return;if(!r.ok)throw Error(data.error||'房间无法连接');saveCard();connectRoom(data);}
  catch(e){if(gen===generation){message=e.message;render();}}
 }
 function connectRoom(data){
@@ -213,7 +281,13 @@ function connectRoom(data){
   try{const next=await roomRequest('');if(gen!==generation||busy||presenting||next.state?.seq<view?.state?.seq)return;const changed=connectionError||next.state?.seq!==view?.state?.seq||next.waiting!==view?.waiting;
    const before=view?.state;if(connectionError){message='';connectionError=false;}
    if(changed&&kind==='cards'){busy=true;try{await receiveCardRoom(next,before,gen);}finally{if(gen===generation){busy=false;flushSelection();saveCard();render();}}}else{view=next;if(changed)render();else updateRoomClock();}
-  }catch(e){if(gen===generation){connectionError=true;message=e.message+'；正在重连，也可返回单人练习。';render();}}finally{pending=false;}
+  }catch(e){
+   if(gen===generation){
+    if(e.message==='房间已关闭'||e.message==='房间凭据无效'){
+     rememberRoom(null);openStrategy(kind,cap);message='好友房已关闭';render();
+    }else{connectionError=true;message='连接中断，正在重连';render();}
+   }
+  }finally{pending=false;}
  }
  refreshRoom();poll=setInterval(refreshRoom,700);
 }

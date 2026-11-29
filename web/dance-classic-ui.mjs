@@ -53,3 +53,5 @@ window.addEventListener('glimmer-sound',e=>music.mute(!e.detail));
 window.addEventListener('blur',()=>{if(active)pause();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)pause();});
 
 window.addEventListener('glimmer-screen-pause',()=>{if(active)pause();});
+
+export {openDance as openGame, closeDance as closeGame, watchDance as watchGame, replayDance as validateReplay};

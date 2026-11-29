@@ -28,8 +28,8 @@ export function initArenaAudio(scene,onContext){
   for(const b of document.querySelectorAll('[data-music-status]')){const label={muted:'♫ 开启音乐',error:'♫ 重试音乐',locked:'♫ 点按播放',ready:'♫ 音乐已就绪',playing:'♫ 音乐开',loading:'♫ 加载音乐…'}[state];if(b.textContent!==label)b.textContent=label;b.dataset.state=state;b.setAttribute('aria-pressed',String(state==='playing'));b.title=track?.name||'背景音乐';}
  }
 
- async function unlock(){if(!prefs.enabled)return;try{if(!context){const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Audio)return;context=new Audio({latencyHint:'interactive'});player=new MusicPlayer(context,(ctx,id)=>loadMusic(ctx,id,{shared:false}));accents=createMusicAccents(context);effects=context.createGain();effects.gain.value=prefs.effects;effects.connect(context.destination);onContext(context,effects);}await context.resume();unlocked=context.state==='running';
- const track=GAME_MUSIC[scene().game];if(track&&prefs.music>0&&!player.error)void player.prepare(track.id).catch(()=>{});sync();}catch{/* Another deliberate gesture can resume a browser-suspended context. */}}
+ async function unlock(event){if(!prefs.enabled)return;try{if(!context){const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;if(!Audio)return;context=new Audio({latencyHint:'interactive'});player=new MusicPlayer(context,(ctx,id)=>loadMusic(ctx,id,{shared:false}));accents=createMusicAccents(context);effects=context.createGain();effects.gain.value=prefs.effects;effects.connect(context.destination);onContext(context,effects);}await context.resume();unlocked=context.state==='running';
+ const track=GAME_MUSIC[scene().game];if(track&&prefs.music>0&&!player.error&&!event?.target?.closest?.('[data-game],[data-screen-game],#screen-games-toggle'))void player.prepare(track.id).catch(()=>{});sync();}catch{/* Another deliberate gesture can resume a browser-suspended context. */}}
  function update(values){prefs={...prefs,...values};try{storage.setItem('arena-audio-v1',JSON.stringify(prefs));}catch{}announce();sync();refresh();}
  function open(){dialog.showModal();refresh();}
  const button=document.createElement('button');button.id='audio-open';button.className='quiet';button.textContent='音乐';button.onclick=open;document.querySelector('.head-actions').append(button);
@@ -58,5 +58,5 @@ export function initArenaAudio(scene,onContext){
  // Follow controller state, including imported replays, without guessing from button captions.
  setInterval(sync,120);document.addEventListener('visibilitychange',sync);window.addEventListener('pagehide',()=>player?.stop());window.addEventListener('glimmer-enable-sound',unlock);
  dialog.addEventListener('keydown',e=>e.stopPropagation());announce();refresh();
- return {setEnabled(value){update({enabled:value});if(value)void unlock();},sync};
+ return {setEnabled(value){update({enabled:value});if(value)void unlock();},sync,announce};
 }

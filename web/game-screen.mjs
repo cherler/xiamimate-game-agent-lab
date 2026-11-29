@@ -7,6 +7,7 @@ const pauseIds={snake:'start',pong:'start',kart:'kart-pause',dance:'rhythm-pause
 const panelSelectors={snake:'.rail',pong:'.rail',kart:'.motion-options',dance:'.motion-options',runner:'.motion-options',rescue:'.rs-rail',cards:'.card-topbar',chess:'.ac-screen-settings',ink:'.ink-settings',bubble:'.bubble-settings'};
 // These games handle rotated canvas sizing and pointer coordinates explicitly.
 const turnable=new Set(['rescue','dance','ink']),landscapeGames=new Set();
+let pongFullscreenAttempted=false;
 let current='snake',windowed=false,forced=false,menu=false,lobby=false,owner=false,requesting=false,rootObserver,buttonObserver,lastOrientation='',focusReturn=null;
 const $=id=>document.getElementById(id),small=()=>matchMedia('(max-width: 700px), (pointer: coarse) and (max-width: 1200px)').matches;
 const fullscreen=()=>document.fullscreenElement||document.webkitFullscreenElement;
@@ -21,6 +22,11 @@ function settings(e){
 function games(){if(lobby){closePanels();return;}closePanels();pauseGame();focusReturn=$('screen-games-toggle');lobby=true;$('screen-games').hidden=false;$('screen-shade').hidden=false;$('screen-games-toggle').setAttribute('aria-expanded','true');$('screen-games-close').focus();}
 function arrangePanels(){
  const p=panel(),root=gameRoot(),enabled=document.body.classList.contains('game-screen')||document.body.classList.contains('play-first');if(!p||!root)return;
+ if(current==='pong'){
+  const views=$('pong-view-controls'),setup=p.querySelector('.setup');
+  if(document.body.classList.contains('game-screen')){if(!setup.contains(views))setup.append(views);}
+  else if(p.contains(views))root.querySelector('.start-row').after(views);
+ }
  if(current==='rescue'){const heading=root.querySelector('.rs-heading');if(heading){if(enabled&&!p.contains(heading))p.prepend(heading);else if(!enabled&&p.contains(heading))root.prepend(heading);}}
  const top=root.querySelector('.motion-top');if(top){const actions=top.children[1]||p.querySelector('.screen-motion-actions');if(actions){if(enabled&&!p.contains(actions)){actions.classList.add('screen-motion-actions');p.append(actions);}else if(!enabled&&p.contains(actions)){actions.classList.remove('screen-motion-actions');top.append(actions);}}}
 }
@@ -51,10 +57,10 @@ function syncMode(){
  if(!enabled)closePanels();orientationHint();
 }
 async function lockOrientation(){try{if(fullscreen())await screen.orientation?.lock?.(preferred[current]);}catch{/* Manual rotation remains available. */}}
-async function enter(){
- if(requesting)return;requesting=true;pauseGame();windowed=false;forced=true;if(turnable.has(current)&&innerHeight>innerWidth)landscapeGames.add(current);syncMode();
- try{const request=document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen;if(fullscreen())await lockOrientation();else if(request){await request.call(document.documentElement,{navigationUI:'hide'});owner=true;await lockOrientation();}else if(!landscapeGames.has(current))toast('已铺满页面');}
- catch{if(!landscapeGames.has(current))toast('已铺满页面');}
+async function enter(startingPong=false){
+ if(requesting)return;requesting=true;if(!startingPong)pauseGame();windowed=false;forced=true;if(turnable.has(current)&&innerHeight>innerWidth)landscapeGames.add(current);syncMode();
+ try{const request=document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen;if(fullscreen())await lockOrientation();else if(request){await request.call(document.documentElement,{navigationUI:'hide'});owner=true;if(!startingPong)await lockOrientation();}else if(!startingPong&&!landscapeGames.has(current))toast('已铺满页面');}
+ catch{if(!startingPong&&!landscapeGames.has(current))toast('已铺满页面');}
  finally{requesting=false;syncMode();}
 }
 async function leave(){pauseGame();closePanels();forced=false;landscapeGames.delete(current);syncMode();try{screen.orientation?.unlock?.();const exit=document.exitFullscreen||document.webkitExitFullscreen;if(fullscreen()&&exit)await exit.call(document);}catch{}owner=false;syncMode();}
@@ -71,6 +77,12 @@ export function initGameScreen(){
  const enterButton=document.createElement('button');enterButton.id='screen-enter';enterButton.className='quiet';enterButton.textContent='全屏玩';document.querySelector('.head-actions').prepend(enterButton);
  const screen=document.createElement('div');screen.id='game-screen-ui';screen.innerHTML=`<div id="screen-bar" hidden><button id="screen-games-toggle" aria-expanded="false" aria-label="选择游戏">‹ 游戏</button><div id="screen-identity"><b id="screen-title"></b><button id="screen-orientation" hidden aria-label="横竖屏建议"></button></div><button id="screen-pause">暂停</button><button id="screen-fullscreen" aria-pressed="false">全屏</button><button id="screen-menu" aria-expanded="false" aria-label="游戏设置">设置</button></div><p id="screen-toast" role="status" hidden></p><div id="screen-shade" hidden></div><section id="screen-games" hidden role="dialog" aria-modal="true" aria-label="选择游戏"><header><b>虾米对练场</b><button id="screen-games-close">返回游戏</button></header><div>${Object.entries(names).map(([id,name])=>`<button data-screen-game="${id}"><b>${name}</b><small>${preferred[id]==='landscape'?'横屏':'竖屏'}</small></button>`).join('')}</div><button id="screen-windowed">返回网页布局</button></section><header id="screen-settings-head" hidden><b id="screen-settings-title"></b><button id="screen-sound">声音</button><button id="screen-import">载入回放</button><button id="screen-settings-close">完成</button></header>`;
  document.body.prepend(screen);
+ $('start').addEventListener('click',()=>{
+  if(current!=='pong'||pongFullscreenAttempted||windowed||fullscreen()||!small()||!matchMedia('(any-pointer: coarse)').matches)return;
+  if(!['ready','paused'].includes($('arcade').dataset.phase))return;
+  pongFullscreenAttempted=true;
+  void enter(true);
+ },{capture:true});
  $('screen-enter').onclick=()=>forced||fullscreen()?leave():enter();$('screen-fullscreen').onclick=()=>turnable.has(current)&&innerHeight>innerWidth&&!landscapeGames.has(current)?enter():landscapeGames.has(current)||fullscreen()?leave():enter();$('screen-games-toggle').onclick=games;$('screen-menu').onclick=settings;$('screen-games-close').onclick=closePanels;$('screen-settings-close').onclick=closePanels;$('screen-shade').onclick=closePanels;
  $('play-settings').onclick=settings;$('play-pause').onclick=()=>($(pauseIds[current])||(current==='dance'?$('dance-pause'):null))?.click();
  $('screen-windowed').onclick=()=>{windowed=true;closePanels();leave();};

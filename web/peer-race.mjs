@@ -1,11 +1,7 @@
 import {openPeerRoom} from './peer-room.mjs';
-import {kartFriendAdapter} from './kart-ui.mjs';
-import {danceFriendAdapter} from './dance-ui.mjs';
-import {runnerFriendAdapter} from './runner-ui.mjs';
 import {raceWinner,raceProgress} from '../src/peer-race-rules.mjs';
 import {sessionGameStorage as storage} from './storage.mjs';
 
-const adapters={kart:kartFriendAdapter,dance:danceFriendAdapter,runner:runnerFriendAdapter};
 const goIds={kart:'kart-go',dance:'rhythm-go',runner:'runner-go'};
 let current=null;
 const emit=text=>window.dispatchEvent(new CustomEvent('glimmer-friend-status',{detail:text}));
@@ -13,10 +9,10 @@ const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toStr
 const seconds=value=>value===null?'未完赛':value.toFixed(2)+' 秒';
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 
-export async function startRaceFriend(game,code) {
- if(!adapters[game]||!/^\d{6}$/.test(code))throw Error('请输入六位数字房号');
+export async function startRaceFriend(game,code,adapter,connect=openPeerRoom) {
+ if(!adapter||!/^\d{6}$/.test(code))throw Error('请输入六位数字房号');
  closeRaceFriend();
- const adapter=adapters[game],key='peer-race-'+game;
+ const key='peer-race-'+game;
  let saved;
  try{saved=JSON.parse(storage.getItem(key));}catch{}
  if(saved?.code!==code||Date.now()-saved.updated>6*3600_000)saved=null;
@@ -144,7 +140,7 @@ export async function startRaceFriend(game,code) {
   if(!connected)return;
   if(view.phase==='playing'&&!started&&!adapter.progress().done) {
    started=true;
-   Promise.resolve(adapter.start()).catch(error=>{detail=error.message;emit(detail);pause();});
+   Promise.resolve(adapter.start()).catch(error=>{if(!disposed){detail=error.message;emit(detail);pause();}});
   } else if(!['playing'].includes(view.phase)&&started)stop();
   adapter.paint();persist();
  }
@@ -155,7 +151,7 @@ export async function startRaceFriend(game,code) {
    await adapter.prepare();
    if(disposed)return;
    const now=Date.now();apply(await peer.request(view.phase==='finished'?'race-rematch':'race-ready',{epoch:view.epoch}),now);
-  } catch(error){detail=error.message;emit(detail);}
+  } catch(error){if(!disposed){detail=error.message;emit(detail);}}
   finally{preparing=false;if(!disposed)adapter.paint();}
  }
  async function pause() {
@@ -196,14 +192,16 @@ export async function startRaceFriend(game,code) {
  }
  session.close=()=>close(true);
  try {
-  peer=await openPeerRoom({game,code,token:credential,actor:saved?.actor,guestToken,
+  peer=await connect({game,code,token:credential,actor:saved?.actor,guestToken,
    onGuestToken:value=>{guestToken=value;persist(true);},handleRequest,onStatus:status,signal:abort.signal});
   if(disposed){peer.close();return;}
-  const now=Date.now();apply(await peer.request('race-join',{resume:!!saved}),now);
+  const now=Date.now(),joined=await peer.request('race-join',{resume:!!saved});
+  if(disposed)return;
+  apply(joined,now);
   window.addEventListener('pagehide',pageHide);
   timer=setInterval(sync,250);
   await sync();persist(true);
   return session;
- } catch(error){close(false);emit(error.message);throw error;}
+ } catch(error){if(!disposed){close(false);emit(error.message);}throw error;}
 }
 export function closeRaceFriend(){current?.close();}

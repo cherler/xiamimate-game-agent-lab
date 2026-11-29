@@ -49,7 +49,7 @@ export function postalDay(date=new Date()) {
   return new Date(date.getTime()+8*3600000).toISOString().slice(0,10);
 }
 export function readPostalChallenge(params) {
-  if(!params || params.get('v')!==String(RUNNER_VERSION))return null;
+  if(!params || !['4',String(RUNNER_VERSION)].includes(params.get('v')))return null;
   const day=params.get('day');
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(day))return null;
   const timestamp=Date.parse(day+'T00:00:00Z');
@@ -62,13 +62,14 @@ export function readPostalChallenge(params) {
   const mark=distance!==null&&score!==null&&score>=distance&&(score-distance)%15===0 ? {distance,score} : null;
   return {day,mark};
 }
-export function postalRoute(day) {
+export function postalRoute(day,version=RUNNER_VERSION) {
   let seed=2166136261;
-  for (const char of 'ami/post/'+RUNNER_VERSION+'/'+day) seed=Math.imul(seed^char.charCodeAt(0),16777619)>>>0;
-  return {seed, rules:RUNNER_VERSION,difficulty:'standard',scenery:RUNNER_WORLDS[seed%RUNNER_WORLDS.length].id};
+  for (const char of 'ami/post/'+version+'/'+day) seed=Math.imul(seed^char.charCodeAt(0),16777619)>>>0;
+  const count=version===4?6:RUNNER_WORLDS.length;
+  return {seed,rules:version,difficulty:'standard',scenery:RUNNER_WORLDS[seed%count].id};
 }
-export function postalParams(day,mark) {
-  const params=new URLSearchParams({day,v:String(RUNNER_VERSION)});
+export function postalParams(day,mark,version=RUNNER_VERSION) {
+  const params=new URLSearchParams({day,v:String(version)});
   if(mark){params.set('meters',mark.distance);params.set('score',mark.score);}
   return params;
 }

@@ -17,7 +17,7 @@ export function initFriendUI({currentGame,enter,leave}) {
  const status=document.createElement('div');status.id='friend-status';status.setAttribute('role','status');status.hidden=true;document.body.append(status);
  const $=id=>document.getElementById(id);
  const code=$('friend-room-code'),error=$('friend-error'),submit=$('friend-enter');
- let pending=false;
+ let pending=false,attempt=0;
  const random=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%1_000_000).padStart(6,'0');
  function open(){
   window.dispatchEvent(new Event('glimmer-screen-pause'));
@@ -37,19 +37,19 @@ export function initFriendUI({currentGame,enter,leave}) {
  new MutationObserver(sync).observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-pressed']});sync();
  $('friend-random').onclick=()=>{code.value=random();code.focus();code.select();};
  $('friend-dismiss').onclick=()=>modal.close();
- modal.addEventListener('close',()=>{if(pending){pending=false;leave();}});
+ modal.addEventListener('close',()=>{if(pending){attempt++;pending=false;submit.disabled=false;leave();}});
  $('friend-exit').onclick=()=>{modal.close();leave();setFriendRoom(null);setFriendStatus('');};
  $('friend-form').onsubmit=async event=>{
   event.preventDefault();if(pending)return;const value=code.value.trim();
   if(!/^\d{6}$/.test(value)){error.textContent='请输入六位数字';return;}
   pending=true;submit.disabled=true;error.textContent='正在连接…';
-  const game=currentGame();
+  const ticket=++attempt,game=currentGame();
   try{
    await enter(game,value);
-   if(!pending)return;
+   if(ticket!==attempt||!pending||currentGame()!==game)return;
    pending=false;setFriendRoom({game,code:value});modal.close();
-  }catch(e){error.textContent=e.message;}
-  finally{pending=false;submit.disabled=false;}
+  }catch(e){if(ticket===attempt)error.textContent=e.message;}
+  finally{if(ticket===attempt){pending=false;submit.disabled=false;}}
  };
  window.addEventListener('glimmer-friend-status',event=>setFriendStatus(event.detail));
  window.addEventListener('glimmer-friend-room',event=>setFriendRoom(event.detail));

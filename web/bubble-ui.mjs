@@ -167,3 +167,5 @@ export function closeBubble() {
   active=false;pointer=null;cancelAnimationFrame(raf);observer?.disconnect();
 }
 export function bubbleMusicActive(){return active&&game?.phase==='play'&&!document.hidden;}
+
+export {openBubble as openGame, closeBubble as closeGame, bubbleMusicActive as musicActive};

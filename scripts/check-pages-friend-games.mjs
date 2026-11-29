@@ -1,20 +1,13 @@
 import assert from 'node:assert/strict';
 import {randomInt} from 'node:crypto';
-import {createServer} from 'node:http';
-import {readFile,mkdir} from 'node:fs/promises';
+import {sitePreview} from './site-preview.mjs';
+import {mkdir} from 'node:fs/promises';
 import {chromium} from './playwright.mjs';
 
 let base=process.env.ARENA_URL||'https://cherler.github.io/xiamimate-game-agent-lab/';
 let server;
 if(base==='local'){
- server=createServer(async(req,res)=>{
-  const pathname=new URL(req.url,'http://localhost').pathname;
-  if(pathname!=='/' && !/^\/assets\/music\/[A-Za-z0-9.-]+\.mp3$/.test(pathname)){res.writeHead(404).end();return;}
-  const file=pathname==='/'?'index.html':pathname.slice(1);
-  try{res.setHeader('Content-Type',pathname==='/'?'text/html; charset=utf-8':'audio/mpeg');
-   res.end(await readFile(new URL('../site/'+file,import.meta.url)));
-  }catch{res.writeHead(404).end();}
- });
+ server=await sitePreview();
  await new Promise((ok,fail)=>server.once('error',fail).listen(0,'127.0.0.1',ok));
  base='http://127.0.0.1:'+server.address().port+'/';
 }

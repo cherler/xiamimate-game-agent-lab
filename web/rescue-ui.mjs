@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id),root=()=>$('rescue'),SAVE='glimmer-rescu
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const icons={mobility:'↗',fire:'✦',gate:'▥'};
 let match,active=false,building=false,support=null,hover=null,raf=0,last=0,acc=0,hudAt=-1,hudPhase='',resultKey='',soundId=-1,lastShot=0;
-let watch=null,reader=null,replayPlaying=false,replayDone=false,speed=1;
+let beforeReplay=null,watch=null,reader=null,replayPlaying=false,replayDone=false,speed=1;
 let restoreNotice='',followingBefore=0,contactUntil=0,contactCount=0,contactText='';
 let scheduleSize=0,scheduledByEntrance=[],reinforcementMarks=[];
 function entranceTotals(s){
@@ -42,11 +42,17 @@ function restore(){
 }
 function newMission(level=match?.state.level||1,difficulty=match?.state.difficulty||'normal'){
  cancelInput();orderMarker=null;followingBefore=0;contactUntil=0;contactText='';
- watch=null;reader=null;replayPlaying=false;replayDone=false;speed=1;
+ beforeReplay=null;watch=null;reader=null;replayPlaying=false;replayDone=false;speed=1;
  match=beginRescue({level,seed:41003,difficulty,upgrades:campaign.choices.slice(0,level-1)});building=false;support=null;hover=null;acc=0;resultKey='';soundId=-1;save();if(active)mount();
 }
 export function openRescue(){active=true;document.body.classList.add('rescue-mode');if(!match){restore();if(!match)newMission();}mount();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);}
-export function closeRescue(){cancelInput();if(active&&match&&!watch&&match.state.phase==='running')issueRescue(match,{type:'pause'});save();active=false;replayPlaying=false;cancelAnimationFrame(raf);document.body.classList.remove('rescue-mode');}
+function leaveReplay(){
+ watch=null;reader=null;replayPlaying=false;replayDone=false;speed=1;acc=0;
+ building=false;support=null;hover=null;orderMarker=null;contactUntil=0;contactText='';
+ match=beforeReplay;beforeReplay=null;
+ soundId=match?.state.events.at(-1)?.id??-1;
+}
+export function closeRescue(){cancelInput();if(active&&match&&!watch&&match.state.phase==='running')issueRescue(match,{type:'pause'});save();active=false;replayPlaying=false;cancelAnimationFrame(raf);document.body.classList.remove('rescue-mode');if(watch)leaveReplay();}
 export function rescueNotice(text){if(active&&$('rs-notice'))$('rs-notice').textContent=text;}
 function command(a){if(watch)return false;try{issueRescue(match,a);rescueNotice('');if(a.type==='gate')building=false;if(['decoy','medic','artillery'].includes(a.type))support=null;save();hud(true);paint();return true;}catch(e){rescueNotice(e.message);return false;}}
 function ids(){return match.state.soldiers.filter(u=>u.hp>0).map(u=>u.id);}
@@ -75,7 +81,7 @@ function mount(){
  if($('rs-modern'))$('rs-modern').onclick=()=>{try{localStorage.setItem(SAVE+'-previous',JSON.stringify(sealRescue(match)));}catch{}newMission();};
  if($('rs-artillery'))$('rs-artillery').onclick=()=>{support=support==='artillery'?null:'artillery';building=false;rescueNotice(support?'选择炮击落点':'');hud(true);paint();};
  $('rs-start').onclick=pause;$('rs-retreat').onclick=retreat;$('rs-hold').onclick=()=>command({type:'hold',ids:ids()});$('rs-gate').onclick=deployGate;
- $('rs-export').onclick=exportReplay;$('rs-restart').textContent=watch?'回到行动':'重新部署本关';$('rs-restart').onclick=()=>{if(watch){watch=null;reader=null;replayPlaying=false;replayDone=false;match=null;restore();if(!match)newMission(1);else mount();}else newMission();};$('rs-new-campaign').onclick=()=>{campaign={unlocked:1,choices:[],medals:{}};saveCampaign();newMission(1);};
+ $('rs-export').onclick=exportReplay;$('rs-restart').textContent=watch?'回到行动':'重新部署本关';$('rs-restart').onclick=()=>{if(watch){leaveReplay();if(!match)restore();if(!match)newMission(1);else mount();}else newMission();};$('rs-new-campaign').onclick=()=>{campaign={unlocked:1,choices:[],medals:{}};saveCampaign();newMission(1);};
  $('rs-difficulty').value=s.difficulty;$('rs-difficulty').onchange=e=>newMission(s.level,e.target.value);$('rs-speed').value=String(speed);$('rs-speed').onchange=e=>{speed=Number(e.target.value);};
  const canvas=$('rescue-board'),wrap=canvas.parentElement;
  $('rs-zoom').onclick=()=>{cancelInput();const zoomed=wrap.classList.toggle('rs-zoomed');$('rs-zoom').setAttribute('aria-pressed',String(zoomed));$('rs-zoom').textContent=zoomed?'缩小':'放大';if(zoomed){const units=match.state.soldiers.filter(u=>ids().includes(u.id));const x=units.reduce((n,u)=>n+u.x,0)/Math.max(1,units.length),y=units.reduce((n,u)=>n+u.y,0)/Math.max(1,units.length),p=rescueToCanvas({x,y},canvas.clientWidth,canvas.clientHeight);wrap.scrollLeft=p.x-wrap.clientWidth/2;wrap.scrollTop=p.y-wrap.clientHeight/2;}paint();};
@@ -175,7 +181,7 @@ function frame(now){
  noticeReinforcements(match.state);sounds();hud();paint();raf=requestAnimationFrame(frame);
 }
 function exportReplay(){const r=watch||sealRescue(match),url=URL.createObjectURL(new Blob([JSON.stringify(r)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`glimmer-rescue-${r.config.level}-${r.config.seed}-${r.end.tick}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-export function watchRescue(record){replayRescue(record);closeRescue();watch=structuredClone(record);reader=playbackRescue(watch);match=beginRescue(record.config);match.state=reader.next().value;active=true;replayPlaying=true;replayDone=false;building=false;support=null;acc=0;speed=1;soundId=-1;document.body.classList.add('rescue-mode');mount();last=performance.now();raf=requestAnimationFrame(frame);}
+export function watchRescue(record){replayRescue(record);closeRescue();beforeReplay=match;watch=structuredClone(record);reader=playbackRescue(watch);match=beginRescue(record.config);match.state=reader.next().value;active=true;replayPlaying=true;replayDone=false;building=false;support=null;acc=0;speed=1;soundId=-1;document.body.classList.add('rescue-mode');mount();last=performance.now();raf=requestAnimationFrame(frame);}
 window.addEventListener('keydown',e=>{if(!active||e.repeat||e.ctrlKey||e.metaKey||e.altKey||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;if(e.code==='Space'&&document.activeElement?.tagName!=='BUTTON'){e.preventDefault();pause();}else if(e.key==='Escape'){cancelInput();building=false;support=null;hud(true);paint();}else if(e.key.toLowerCase()==='r'&&!watch)retreat();});
 window.addEventListener('blur',()=>{if(active)cancelInput();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active){cancelInput();if(watch)replayPlaying=false;else if(match.state.phase==='running')command({type:'pause'});save();hud(true);}});
@@ -208,3 +214,5 @@ function operationMedals(s){
  if(s.version<10)return '';
  return ['evacuated','reclaimed'].map((key,i)=>`<span class="${s.achievements[key]!==null?'earned':'unearned'}">${i?'⚑ 领地收复':'↙ 群众撤离'} ${s.achievements[key]!==null?'✓':'—'}</span>`).join('');
 }
+
+export {openRescue as openGame, closeRescue as closeGame, watchRescue as watchGame, rescueMusicActive as musicActive, replayRescue as validateReplay};

@@ -27,10 +27,13 @@ function saveBest(){
   const label=root().querySelector('#kart-best');if(label)label.textContent='本地最佳 '+time(record.time);
  }catch{}
 }
-function reset(start=false){state=createKart({...options,seed:crypto.getRandomValues(new Uint32Array(1))[0]});previous=state;recordOptions={...options,seed:state.seed};inputs=[];watch=null;watchCursor=0;watchInput={};balance=0;keys.clear();pointers.clear();running=start;saved=false;notice='';trace=[];newBest=false;bestRun=readKartBest(storage,bestKey());render();}
+function reset(start=false){replayReturn=null;state=createKart({...options,seed:crypto.getRandomValues(new Uint32Array(1))[0]});previous=state;recordOptions={...options,seed:state.seed};inputs=[];watch=null;watchCursor=0;watchInput={};balance=0;keys.clear();pointers.clear();running=start;saved=false;notice='';trace=[];newBest=false;bestRun=readKartBest(storage,bestKey());render();}
+let replayReturn=null;
+function captureSolo(){return {state,previous,options:{...options},recordOptions,inputs,watch,watchCursor,watchInput,saved,trace,bestRun,newBest};}
+function restoreSolo(savedMatch){({state,previous,options,recordOptions,inputs,watch,watchCursor,watchInput,saved,trace,bestRun,newBest}=savedMatch);}
 export function openKart(){active=true;document.body.classList.add('motion-mode');window.scrollTo(0,0);if(!state)reset();else render();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);}
-export function closeKart(){active=false;running=false;previous=state;balance=0;keys.clear();pointers.clear();cancelAnimationFrame(raf);observer.disconnect();document.body.classList.remove('motion-mode');}
-export function watchKart(record){replayKart(record);closeKart();state=createKart({...record.options,version:Number(record.format.slice(5))});previous=state;options={track:state.track,difficulty:state.difficulty};recordOptions=record.options;inputs=[];watch=record;watchCursor=0;watchInput=kartInput();balance=0;saved=true;running=record.end.tick>0;openKart();}
+export function closeKart(){active=false;running=false;previous=state;balance=0;keys.clear();pointers.clear();cancelAnimationFrame(raf);observer.disconnect();document.body.classList.remove('motion-mode');if(watch&&replayReturn){restoreSolo(replayReturn);replayReturn=null;}}
+export function watchKart(record){replayKart(record);closeKart();replayReturn=captureSolo();state=createKart({...record.options,version:Number(record.format.slice(5))});previous=state;options={track:state.track,difficulty:state.difficulty};recordOptions=record.options;inputs=[];watch=record;watchCursor=0;watchInput=kartInput();balance=0;saved=true;running=record.end.tick>0;openKart();}
 function render(){if(!active)return;observer.disconnect();const b=readKartBest(storage,bestKey());root().innerHTML=`<div class="motion-top"><div><h1>微光漂移</h1><span>两圈冲线</span></div><div><button class="quiet" id="kart-pause">${running?'暂停':'继续'}</button><button class="quiet" id="kart-reset">重新发车</button></div></div><div class="kart-cabinet" data-track="${options.track}"><canvas id="kart-canvas" aria-label="赛车赛道" tabindex="0"></canvas><div class="kart-hud"><div><b id="kart-rank">1</b><span>/ 4 名</span></div><div><b id="kart-lap">1 / 2</b><span>圈</span></div><div><b id="kart-time">0:00.00</b></div></div><div class="kart-speed"><b id="kart-speed">0</b><span>km/h</span></div><div class="kart-fuel" id="kart-drift-feedback" data-stage="idle"><span id="kart-fuel-label">漂移集气</span><i class="kart-drift-meter" role="progressbar" aria-label="漂移小喷集气" aria-valuemin="0" aria-valuemax="100"><i id="kart-meter"></i><em></em></i><strong id="kart-nitro">氮气 0 / 2</strong><i class="kart-nitro-meter" role="progressbar" aria-label="下一瓶氮气" aria-valuemin="0" aria-valuemax="100"><i id="kart-nitro-fill"></i></i></div><div id="kart-pop" class="kart-pop" role="status"></div><div id="kart-overlay" class="motion-overlay"></div></div><div class="kart-controls ${autoGas?'auto-gas':''}"><div class="drive-pair"><button data-drive="left" aria-label="向左转">◀</button><button data-drive="right" aria-label="向右转">▶</button></div><button data-drive="brake">刹车 <kbd>↓</kbd></button><button data-drive="gas" class="accelerator">油门 <kbd>↑</kbd></button><button data-drive="drift" class="drift-key">漂移 <kbd>Shift</kbd></button><button data-drive="boost" class="boost-key">氮气 <kbd>空格</kbd></button></div><div class="motion-options"><label>赛道<select id="kart-track">${Object.values(TRACKS).map(t=>`<option value="${t.id}" ${options.track===t.id?'selected':''}>${t.name} · ${t.description}</option>`).join('')}</select></label><label>对手<select id="kart-difficulty"><option value="practice" ${options.difficulty==='practice'?'selected':''}>练习车手</option><option value="standard" ${options.difficulty==='standard'?'selected':''}>标准车手</option><option value="expert" ${options.difficulty==='expert'?'selected':''}>挑战车手</option></select></label><label class="kart-auto-label"><input id="kart-auto" type="checkbox" ${autoGas?'checked':''}>自动油门</label><span id="kart-best">${b?'本地最佳 '+time(b.time):'转向 + 漂移，松开漂移触发小喷'}</span><button class="quiet" id="kart-export" ${state.tick?'':'disabled'}>导出回放</button></div>`;
  root().querySelector('#kart-reset').onclick=()=>friend?friend.rematch():reset();root().querySelector('#kart-pause').onclick=toggle;
  for(const id of ['track','difficulty'])root().querySelector('#kart-'+id).onchange=e=>{options[id]=e.target.value;reset();};
@@ -100,7 +103,7 @@ export const kartMusicActive=()=>active&&running&&state?.phase!=='finished';
 export const kartFriendAdapter = {
  options: () => ({...options}),
  enter(config, hooks, resume) {
-  if(!friend)soloSnapshot={state,previous,options:{...options},recordOptions,inputs,watch,watchCursor,watchInput,saved};
+  if(!friend)soloSnapshot=captureSolo();
   friend=hooks;options={track:config.track,difficulty:config.difficulty};
   state=resume?.state||createKart(config);
   state.cars=state.cars.slice(0,1);
@@ -115,7 +118,9 @@ export const kartFriendAdapter = {
  paint,
  leave() {
   friend=null;running=false;balance=0;keys.clear();pointers.clear();
-  if(soloSnapshot)({state,previous,options,recordOptions,inputs,watch,watchCursor,watchInput,saved}=soloSnapshot);
+  if(soloSnapshot)restoreSolo(soloSnapshot);
   soloSnapshot=null;render();
  }
 };
+
+export {openKart as openGame, closeKart as closeGame, watchKart as watchGame, kartMusicActive as musicActive, replayKart as validateReplay, kartFriendAdapter as raceAdapter};

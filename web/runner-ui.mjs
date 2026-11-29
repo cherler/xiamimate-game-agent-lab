@@ -13,7 +13,7 @@ let coaching=new RunnerPractice(),practicing=false;
 let friend=null,soloSnapshot=null;
 let previous=null,effects=[],impact=null,freezeUntil=0,motionAt=-Infinity,landedAt=-Infinity,turnAt=-Infinity,turnDirection=0;
 const rulesFor=record=>Number(record.format.slice(-1));
-let day=null, freeOptions=null,book=null,flagDistance=null,resultNote='',sharedTarget=null;
+let day=null,dailyRules=RUNNER_VERSION,freeOptions=null,book=null,flagDistance=null,resultNote='',sharedTarget=null;
 function loadBook(){
  book=loadRunnerBook(storage,state.version,state.difficulty,day);
  flagDistance=book.farthest?.distance||null;
@@ -22,9 +22,9 @@ function updateBook(next){
  book=next;
  saveRunnerBook(storage,state.version,state.difficulty,day,book);
 }
-function switchRoute(nextDay,mark=null){
+function switchRoute(nextDay,mark=null,version=RUNNER_VERSION){
  if(!day&&nextDay)freeOptions={...options};
- day=nextDay;sharedTarget=mark;
+ day=nextDay;dailyRules=version;sharedTarget=mark;
  if(!day&&freeOptions){options=freeOptions;freeOptions=null;}
  reset();
  if(mark){updateBook(keepSharedMark(book,mark));render();}
@@ -39,7 +39,7 @@ function dailyName(){
 function sharePost(button){
  const mark=state.phase==='finished'&&!practicing&&!watch&&!friend?
   {distance:Math.floor(state.z),score:state.score}:book.farthest;
- const url=challengeURL('runner',postalParams(day,mark));
+ const url=challengeURL('runner',postalParams(day,mark,dailyRules));
  shareChallenge('微光疾行 · '+day+' 邮路',url).then(result=>{
   if(result==='copied')button.textContent='链接已复制';
  }).catch(()=>{button.textContent='请重试';});
@@ -73,14 +73,22 @@ function finishRecordedRun(){
 function motionSound(){window.dispatchEvent(new CustomEvent('glimmer-runner-motion',{detail:{speed:active&&running&&!document.hidden&&state?.phase==='running'?state.speed:0,rolling:state?.roll>0}}));}
 const causes={train:'撞到了列车',barrier:'碰到了路障',arch:'没有躲过横梁',gap:'落入了缺口'};
 const observer=new ResizeObserver(()=>{const canvas=root().querySelector('canvas');if(!canvas)return;const r=canvas.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);paint();});
-function reset(){coaching=new RunnerPractice();practicing=false;const config=day?postalRoute(day):{...options,rules:RUNNER_VERSION,seed:crypto.getRandomValues(new Uint32Array(1))[0]};
- options={difficulty:config.difficulty,scenery:config.scenery};state=createRunner(config);loadBook();resultNote='';previous=state;effects=[];impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;lastTap=0;recordOptions={...options,rules:RUNNER_VERSION,seed:state.seed};running=false;watch=null;cursor=0;inputs=[];queue=[];balance=0;saved=false;notice='';gesture=null;render();}
+function reset(){replayReturn=null;coaching=new RunnerPractice();practicing=false;const config=day?postalRoute(day,dailyRules):{...options,rules:RUNNER_VERSION,seed:crypto.getRandomValues(new Uint32Array(1))[0]};
+ options={difficulty:config.difficulty,scenery:config.scenery};state=createRunner(config);loadBook();resultNote='';previous=state;effects=[];impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;lastTap=0;recordOptions={...options,rules:state.version,seed:state.seed};running=false;watch=null;cursor=0;inputs=[];queue=[];balance=0;saved=false;notice='';gesture=null;render();}
+let replayReturn=null,returningToRoute=false;
+function captureSolo(){return {state,previous,options:{...options},recordOptions,inputs,watch,cursor,saved,coaching,practicing,day,dailyRules,freeOptions,book,flagDistance,resultNote,sharedTarget};}
+function restoreSolo(savedMatch){({state,previous,options,recordOptions,inputs,watch,cursor,saved,coaching,practicing,day,dailyRules,freeOptions,book,flagDistance,resultNote,sharedTarget}=savedMatch);}
 export function openRunner(params){active=true;document.body.classList.add('motion-mode','runner-mode');window.scrollTo(0,0);const incoming=readPostalChallenge(params);
- if(incoming)switchRoute(incoming.day,incoming.mark);
- else if(params!==undefined&&day&&!friend)switchRoute(null);
- else if(!state)reset();else render();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);}
-export function closeRunner(){active=false;running=false;previous=state;balance=0;effects=[];impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;lastTap=0;queue=[];gesture=null;cancelAnimationFrame(raf);observer.disconnect();document.body.classList.remove('motion-mode','runner-mode');motionSound();}
-export function watchRunner(record){replayRunner(record);day=null;freeOptions=null;sharedTarget=null;resultNote='';coaching=new RunnerPractice();practicing=false;closeRunner();recordOptions=record.options;state=createRunner({...record.options,rules:rulesFor(record)});previous=state;impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;options={difficulty:state.difficulty,scenery:RUNNER_WORLDS.some(w=>w.id===record.options.scenery)?record.options.scenery:'station'};loadBook();inputs=[];watch=record;cursor=0;saved=true;balance=0;running=record.end.tick>0;openRunner();}
+ const start=params?.get('route');
+ if(incoming)switchRoute(incoming.day,incoming.mark,Number(params.get('v')));
+ else if(start&&!friend&&RUNNER_WORLDS.some(world=>world.id===start)){
+  day=null;freeOptions=null;sharedTarget=null;options={...options,scenery:start};reset();
+ }else if(returningToRoute&&day&&!watch){
+  history.replaceState(null,'','#runner?'+postalParams(day,sharedTarget,state.version));render();
+ }else if(params!==undefined&&day&&!friend)switchRoute(null);
+ else if(!state)reset();else render();returningToRoute=false;last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);}
+export function closeRunner(){active=false;running=false;previous=state;balance=0;effects=[];impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;lastTap=0;queue=[];gesture=null;cancelAnimationFrame(raf);observer.disconnect();document.body.classList.remove('motion-mode','runner-mode');motionSound();if(watch&&replayReturn){restoreSolo(replayReturn);replayReturn=null;returningToRoute=!!day;}}
+export function watchRunner(record){replayRunner(record);closeRunner();replayReturn=captureSolo();day=null;freeOptions=null;sharedTarget=null;resultNote='';coaching=new RunnerPractice();practicing=false;recordOptions=record.options;state=createRunner({...record.options,rules:rulesFor(record)});previous=state;impact=null;freezeUntil=0;landedAt=-Infinity;turnAt=-Infinity;turnDirection=0;options={difficulty:state.difficulty,scenery:RUNNER_WORLDS.some(w=>w.id===record.options.scenery)?record.options.scenery:'station'};loadBook();inputs=[];watch=record;cursor=0;saved=true;balance=0;running=record.end.tick>0;openRunner();}
 function action(value){if(!running||watch||state.phase!=='running')return;queue=queueRunnerInput(queue,value,state.tick);}
 function toggle(){if(friend){friend.pause();return;}if(state.phase==='finished')return;running=!running;previous=state;effects=[];impact=null;freezeUntil=0;lastTap=0;last=performance.now();queue=[];gesture=null;balance=0;paint();}
 function render(){if(!active)return;observer.disconnect();root().innerHTML=`<div class="motion-top"><div><h1>微光疾行</h1><span>阿米的城市快递</span></div><div><button id="runner-pause" class="quiet">暂停</button><button id="runner-reset" class="quiet">重新出发</button></div></div><div class="runner-cabinet"><canvas id="runner-canvas" aria-label="三条跑酷路线，左右滑动换道，上滑跳跃，下滑翻滚" tabindex="0"></canvas><div class="runner-hud"><div><b id="runner-distance">0</b><span>米</span></div><div><span class="runner-coin">●</span><b id="runner-coins">0</b></div><div><span>得分</span><b id="runner-score">0</b></div></div><div id="runner-route" class="runner-route"><span id="runner-zone"></span><small id="runner-next-zone"></small><progress id="runner-route-progress" max="1" value="0" aria-label="当前路段进度"></progress></div><button id="runner-music" class="runner-music" data-music-status aria-label="背景音乐开关">♫ 点按播放</button><div class="runner-powers"><span id="runner-magnet"></span><span id="runner-shield"></span></div><div id="runner-pop" class="runner-pop" role="status"></div><div id="runner-overlay" class="motion-overlay"></div><div class="runner-lane-dots" aria-hidden="true"><i></i><i></i><i></i></div></div><div class="runner-controls"><div><button data-runner="left" aria-label="向左换道">←</button><button data-runner="right" aria-label="向右换道">→</button></div><button data-runner="jump">跳跃 <kbd>↑</kbd></button><button data-runner="roll">翻滚 <kbd>↓</kbd></button><button data-runner="board" id="runner-board">护板 ×1 <kbd>空格 / 双击</kbd></button></div><div class="motion-options runner-options"><label>难度<select id="runner-level"><option value="practice" ${options.difficulty==='practice'?'selected':''}>练习慢速</option><option value="standard" ${options.difficulty==='standard'?'selected':''}>疾速奔跑</option></select></label><label>起点<select id="runner-scenery">${RUNNER_WORLDS.map(w=>`<option value="${w.id}" ${options.scenery===w.id?'selected':''}>${w.name}</option>`).join('')}</select></label><span id="runner-best">${bookSummary()}</span><details id="runner-log" class="runner-log" ${book.recent.length?'':'hidden'}><summary>最近十局</summary><ol>${logList()}</ol></details><div id="runner-standings">${dailyStandings()}</div><button id="runner-mode" class="quiet">${day?'自由跑':'今日邮路'}</button><button id="runner-export" class="quiet">导出回放</button></div>`;
@@ -96,7 +104,7 @@ function render(){if(!active)return;observer.disconnect();root().innerHTML=`<div
 }
 function frame(now){if(!active)return;balance+=running&&!document.hidden&&now>=freezeUntil?Math.min(.1,Math.max(0,(now-last)/1000)):0;last=now;
  while(running&&now>=freezeUntil&&balance>=RUNNER_DT){const pending=takeRunnerInput(queue,state),actions=watch?(watch.inputs[cursor]?.tick===state.tick?watch.inputs[cursor++].actions:[]):pending.actions;queue=watch?[]:pending.queue;if(!watch&&actions.length)inputs.push({tick:state.tick,actions});previous=state;state=stepRunner(state,actions);coaching.capture(state);balance-=RUNNER_DT;
-  if(state.version>=RUNNER_VERSION&&Math.floor(previous.z/400)!==Math.floor(state.z/400)){
+  if(state.version>=4&&Math.floor(previous.z/400)!==Math.floor(state.z/400)){
    const world=runnerWorld(state.z,options.scenery,state.version);
    window.dispatchEvent(new CustomEvent('glimmer-runner-zone',{detail:world.zone.id}));
   }
@@ -152,7 +160,7 @@ export const runnerMusicActive=()=>active&&running&&state?.phase!=='finished';
 export const runnerFriendAdapter = {
  options: () => ({...options,rules:RUNNER_VERSION}),
  enter(config,hooks,resume) {
-  if(!friend)soloSnapshot={state,previous,options:{...options},recordOptions,inputs,watch,cursor,saved,coaching,practicing,day,freeOptions,book,flagDistance,resultNote,sharedTarget};
+  if(!friend)soloSnapshot=captureSolo();
   friend=hooks;day=null;sharedTarget=null;resultNote='';options={difficulty:config.difficulty,scenery:config.scenery};
   state=resume?.state||createRunner(config);loadBook();previous=state;recordOptions=config;inputs=resume?.inputs||[];
   watch=null;cursor=0;saved=true;coaching=new RunnerPractice();practicing=false;
@@ -166,7 +174,11 @@ export const runnerFriendAdapter = {
  paint,
  leave() {
   friend=null;running=false;balance=0;queue=[];effects=[];impact=null;freezeUntil=0;
-  if(soloSnapshot)({state,previous,options,recordOptions,inputs,watch,cursor,saved,coaching,practicing,day,freeOptions,book,flagDistance,resultNote,sharedTarget}=soloSnapshot);
+  if(soloSnapshot)restoreSolo(soloSnapshot);
   soloSnapshot=null;render();motionSound();
  }
 };
+
+export {openRunner as openGame, closeRunner as closeGame, watchRunner as watchGame, runnerMusicActive as musicActive, replayRunner as validateReplay, runnerFriendAdapter as raceAdapter};
+
+export {createRunnerAudio} from './runner-audio.mjs';

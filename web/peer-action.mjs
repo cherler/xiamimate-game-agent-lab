@@ -1,10 +1,12 @@
 import {openPeerRoom} from './peer-room.mjs';
 import {createFriendAction,friendActionView,acceptFriendInput,readyFriendAction,pauseFriendAction,stepFriendAction} from '../src/friend-action.mjs';
-import {draw,geometry} from './board.mjs';
+import {draw} from './board.mjs';
+import {bindPongDrag} from './pong-drag.mjs';
+import {bindInkControls} from './ink-touch.mjs';
 import {createInkMatchFeedback} from './ink-match-feedback.mjs';
 import {createInkRenderer,inkWorldPoint,inkScreenVector} from './ink-board.mjs';
-import {pongTarget,pongAxis,PONG_VIEWS,PONG_SKILL_KEYS,foodEvents,arcadeSounds} from './arcade-view.mjs';
-import {screenFraction,screenDelta,rotatedScreen} from './screen-coordinates.mjs';
+import {pongAxis,PONG_VIEWS,PONG_SKILL_KEYS,foodEvents,arcadeSounds} from './arcade-view.mjs';
+import {screenDelta,rotatedScreen} from './screen-coordinates.mjs';
 import {sessionGameStorage as storage} from './storage.mjs';
 
 let session=null;
@@ -15,7 +17,7 @@ const read=key=>{try{return JSON.parse(storage.getItem(key));}catch{return null;
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
 const emit=name=>window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:name}));
 
-export async function startActionFriend(game,code) {
+export async function startActionFriend(game,code,connect=openPeerRoom) {
  closeActionFriend();
  const key='peer-action-'+game+'-'+code;
  const prior=read(key);
@@ -29,12 +31,15 @@ export async function startActionFriend(game,code) {
  current.foodBursts=[];current.headTrace=[];
  session=current;
  function persist(){
-  if(!current.peer)return;
+  if(session!==current||!current.peer)return;
   save(key,{token:identity,actor:current.peer.actor,guestToken:current.guestToken,host:current.peer.actor===0?host:undefined});
  }
  function show(next){
   if(session!==current)return;
   const sameMatch=current.view?.epoch===next.epoch;
+  if(!sameMatch || (current.view?.phase==='playing' && next.phase!=='playing')) {
+   current.resetInk?.();current.lastInkInput=null;
+  }
   const before=sameMatch?current.view?.state:null;
   const now=performance.now(), after=next.state, actor=current.peer?.actor??0;
   if(!sameMatch){current.foodBursts=[];current.headTrace=[];}
@@ -56,6 +61,7 @@ export async function startActionFriend(game,code) {
  }
  function pause(){
   if(session!==current||!current.peer)return;
+  current.resetInk?.();current.aimPoint=null;current.touchAim=false;current.lastInkInput=null;
   current.keys.clear();current.move={x:0,y:0};current.dive=false;current.skill=null;current.acc=0;
   if(current.peer.actor===0){pauseFriendAction(host);publish();persist();}
   else current.peer.request('pause').then(show).catch(()=>{});
@@ -63,10 +69,10 @@ export async function startActionFriend(game,code) {
  current.pause=pause;
  async function synchronize(){
   if(!current.peer||session!==current)return;
-  try{show(await current.peer.request('join'));persist();}catch(e){status(e.message);}
+  try{show(await current.peer.request('join'));persist();}catch(e){if(session===current)status(e.message);}
  }
  try {
-  current.peer=await openPeerRoom({
+  current.peer=await connect({
    game,code,token:identity,actor:prior?.actor,guestToken:prior?.guestToken||null,signal:controller.signal,
    onGuestToken:value=>{current.guestToken=value;persist();},
    handleRequest:({actor,method,body})=>{
@@ -99,7 +105,9 @@ export async function startActionFriend(game,code) {
    }
   });
   if(session!==current){current.peer.close();return;}
-  persist();await synchronize();mount(current);
+  persist();await synchronize();
+  if(session!==current)return;
+  mount(current);
   current.last=performance.now();
   current.timer=setInterval(()=>networkTick(current,publish,persist),16);
   current.frame=requestAnimationFrame(()=>paint(current));
@@ -110,10 +118,16 @@ function networkTick(c,publish,persist) {
  if(session!==c)return;
  const now=performance.now(),elapsed=Math.min(100,now-c.last);c.last=now;
  const actor=c.peer.actor;
- if(c.connected&&c.view?.phase==='playing'&&now-c.sent>=40){
-  const packet={epoch:c.view.epoch,seq:++c.seq,input:input(c)};
-  if(actor===0)acceptFriendInput(c.host,0,packet);else c.peer.send('input',packet);
-  c.sent=now;
+ if(c.connected&&c.view?.phase==='playing'&&(c.game==='ink'||now-c.sent>=40)){
+  const next=input(c), prior=c.lastInkInput;
+  // Sample thumb changes on the next network tick. Holding still only needs a heartbeat.
+  if(c.game!=='ink'||!prior||next.x!==prior.x||next.y!==prior.y||
+     next.angle!==prior.angle||next.dive!==prior.dive||now-c.sent>=160){
+   const packet={epoch:c.view.epoch,seq:++c.seq,input:next};
+   if(actor===0)acceptFriendInput(c.host,0,packet);else c.peer.send('input',packet);
+   if(c.game==='ink')c.lastInkInput=next;
+   c.sent=now;
+  }
  }
  if(actor!==0)return;
  if(c.connected){
@@ -151,7 +165,7 @@ function input(c){
 function mount(c) {
  let root=document.getElementById('friend-action');
  if(!root){root=document.createElement('section');root.id='friend-action';document.body.append(root);}
- root.hidden=false;document.body.classList.add('friend-action-mode');
+ root.hidden=false;root.dataset.game=c.game;document.body.classList.add('friend-action-mode');
  root.innerHTML=`<header class="friend-action-head"><strong>${names[c.game]}</strong><small>房间 ${c.code}</small><button id="friend-action-pause">暂停</button><button id="friend-action-exit">退出</button></header><div class="friend-action-field"><canvas id="friend-action-canvas" tabindex="0" aria-label="${names[c.game]}好友战场"></canvas><div class="friend-action-scores"><b id="friend-score-me"></b><span id="friend-action-clock"></span><b id="friend-score-them"></b></div>${c.game==='ink'?'<div class="friend-ink-pad" id="friend-move"><i></i><span>移动</span></div><div class="friend-ink-pad" id="friend-aim"><i></i><span>瞄准</span></div><button id="friend-dive">潜行</button>':''}<div class="friend-action-panel" id="friend-action-panel"><strong id="friend-action-title"></strong><span id="friend-action-subtitle"></span><button id="friend-action-ready" class="primary">准备</button></div></div><div class="friend-action-controls">${c.game==='ink'?'':c.game==='pong'?'<button data-friend-direction="left">◀</button><button data-friend-direction="up">▲</button><button data-friend-direction="down">▼</button><button data-friend-direction="right">▶</button><button data-friend-skill="dash">冲刺</button><button data-friend-skill="power">快球</button><button data-friend-skill="spin">旋球</button>':['left','up','down','right'].map((d,i)=>'<button data-friend-direction="'+d+'">'+['◀','▲','▼','▶'][i]+'</button>').join('')}</div>`;
  const $=id=>root.querySelector('#'+id);
  c.canvas=$('friend-action-canvas');
@@ -162,7 +176,13 @@ function mount(c) {
   const rotate=document.createElement('button');rotate.id='friend-pong-rotate';rotate.textContent='方位';
   $('friend-action-pause').before(rotate);
   const arrange=()=>root.querySelectorAll('[data-friend-direction]').forEach(b=>b.hidden=!pongAxis(c.pongView,b.dataset.friendDirection));
-  rotate.onclick=()=>{c.pongView=PONG_VIEWS[(PONG_VIEWS.indexOf(c.pongView)+1)%4];c.keys.clear();arrange();};
+  const cancelDrag=bindPongDrag(c.canvas,{
+   active:()=>c.connected&&c.view?.phase==='playing',
+   view:()=>c.pongView,
+   paddle:()=>c.view.state.paddles[c.peer.actor],
+   move:target=>{c.target=target;}
+  });
+  rotate.onclick=()=>{cancelDrag();c.pongView=PONG_VIEWS[(PONG_VIEWS.indexOf(c.pongView)+1)%4];c.keys.clear();arrange();};
   arrange();
  }
  if(c.game==='ink'){
@@ -189,44 +209,36 @@ function mount(c) {
   button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>c.keys.delete(button.dataset.friendDirection);
  }
  for(const b of root.querySelectorAll('[data-friend-skill]'))b.onclick=()=>c.skill=b.dataset.friendSkill;
- let start=null;
- c.canvas.onpointerdown=e=>{start={x:e.clientX,y:e.clientY};c.canvas.setPointerCapture(e.pointerId);point(e);};
- c.canvas.onpointermove=e=>{if(c.game==='ink'&&e.pointerType!=='touch'||c.canvas.hasPointerCapture(e.pointerId))point(e);};
- c.canvas.onpointerup=e=>{
-  if(c.game==='snake'&&start){const {x,y}=screenDelta(e.clientX-start.x,e.clientY-start.y,rotatedScreen(c.canvas));if(Math.max(Math.abs(x),Math.abs(y))>12)c.direction=Math.abs(x)>Math.abs(y)?x>0?'right':'left':y>0?'down':'up';}
-  start=null;
- };
- c.canvas.onpointerleave=()=>{c.aimPoint=null;};
- function point(e){
-  const rect=c.canvas.getBoundingClientRect(),fraction=screenFraction(rect,e,rotatedScreen(c.canvas));
-  const x=fraction.x*c.canvas.clientWidth,y=fraction.y*c.canvas.clientHeight;
-  if(c.game==='pong'){
-   const view=c.pongView,g=geometry(c.canvas,'pong',view);
-   c.target=pongTarget(view,(x-g.x)/g.scale,(y-g.y)/g.scale);
-  }else if(c.game==='ink')c.aimPoint=inkWorldPoint(c.renderer.view,x,y);
- }
  if(c.game==='ink'){
-  for(const type of ['move','aim']){
-   const pad=$('friend-'+type);
-   const update=e=>{
-    const rect=pad.getBoundingClientRect(),delta=screenDelta(e.clientX-rect.x-rect.width/2,e.clientY-rect.y-rect.height/2,rotatedScreen(pad));
-    const dx=delta.x,dy=delta.y;
-    const d=Math.hypot(dx,dy),strength=Math.min(1,Math.max(0,(d-5)/30));
-    const x=d?dx/d*strength:0,y=d?dy/d*strength:0;
-    pad.querySelector('i').style.transform=`translate(${x*22}px,${y*22}px)`;
-    if(type==='move')c.move={x,y};
-    else if(strength){const world=inkScreenVector(c.renderer.view,x,y);c.aim=Math.atan2(world.y,world.x);c.touchAim=true;c.aimPoint=null;}
-   };
-   pad.onpointerdown=e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);update(e);};
-   pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))update(e);};
-   pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=()=>{
-    pad.querySelector('i').style.transform='';
-    if(type==='move')c.move={x:0,y:0};else c.touchAim=false;
-   };
-  }
-  const dive=$('friend-dive');
-  dive.onpointerdown=e=>{e.preventDefault();dive.setPointerCapture(e.pointerId);c.dive=true;};
-  dive.onpointerup=dive.onpointercancel=dive.onlostpointercapture=()=>c.dive=false;
+  c.resetInk=bindInkControls({
+   canvas:c.canvas, movePad:$('friend-move'), aimPad:$('friend-aim'), diveButton:$('friend-dive'),
+   enabled:()=>session===c && c.connected && c.view?.phase==='playing',
+   move(x,y){c.move={x,y};},
+   aimAt(f){
+    c.aimPoint=f && inkWorldPoint(c.renderer.view,f.x*c.canvas.clientWidth,f.y*c.canvas.clientHeight);
+    if(c.aimPoint){
+     const p=c.view.state.players[c.peer.actor*4];
+     c.aim=Math.atan2(c.aimPoint.y-p.y,c.aimPoint.x-p.x);
+    }else c.touchAim=false;
+   },
+   aimAlong(x,y){
+    const world=inkScreenVector(c.renderer.view,x,y);
+    c.aim=Math.atan2(world.y,world.x);c.touchAim=true;c.aimPoint=null;
+   },
+   dive(pressed){c.dive=pressed;}
+  });
+  return;
+ }
+ if(c.game==='snake'){
+  let start=null;
+  c.canvas.onpointerdown=e=>{start={x:e.clientX,y:e.clientY};c.canvas.setPointerCapture(e.pointerId);};
+  c.canvas.onpointerup=e=>{
+   if(!start)return;
+   const {x,y}=screenDelta(e.clientX-start.x,e.clientY-start.y,rotatedScreen(c.canvas));
+   if(Math.max(Math.abs(x),Math.abs(y))>12)c.direction=Math.abs(x)>Math.abs(y)?x>0?'right':'left':y>0?'down':'up';
+   start=null;
+  };
+  c.canvas.onpointercancel=()=>{start=null;};
  }
 }
 
@@ -281,7 +293,7 @@ export function closeActionFriend(permanent=false) {
   pauseFriendAction(c.host);
   save(c.key,{token:c.identity,actor:0,guestToken:c.guestToken,host:c.host});
  }
- c.feedback?.close();
+ c.resetInk?.();c.feedback?.close();
  session=null;clearInterval(c.timer);cancelAnimationFrame(c.frame);c.peer?.close(permanent);c.controller.abort();
  if(permanent)try{storage.removeItem(c.key);}catch{}
  document.getElementById('friend-action')?.setAttribute('hidden','');

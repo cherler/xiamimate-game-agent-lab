@@ -1,5 +1,3 @@
-import {RoomStore} from '../rooms.mjs';
-import {beginStrategy,advanceStrategy} from '../src/strategy.mjs';
 import {sessionGameStorage} from './storage.mjs';
 
 const openTransport = async options => (await import('./peer-room.mjs')).openPeerRoom(options);
@@ -15,7 +13,7 @@ export class PeerStrategyRooms {
   this.onStatus=onStatus;
   this.current=null;
  }
- roomState(context) {return context.store.rooms.get(context.code);}
+ roomState(context) {return context.store?.rooms.get(context.code);}
  persist(context) {
   if(context.actor!==0)return;
   const state=this.roomState(context);
@@ -82,10 +80,17 @@ export class PeerStrategyRooms {
  }
  async connect(code,config,token,actor) {
   if(this.current)this.disconnect();
-  const context={code,config,token,actor,store:new RoomStore(),status:'connecting',link:null,ended:false,
+  const context={code,config,token,actor,store:null,status:'connecting',link:null,ended:false,
    abort:new AbortController()};
   this.current=context;
   try{
+   const [{StrategyRoomStore},{rules}]=await Promise.all([
+    import('../src/strategy-rooms.mjs'),
+    this.game==='chess'?import('../src/chess-room-rules.mjs'):import('../src/card-room-rules.mjs')
+   ]);
+   if(context.abort.signal.aborted)throw Error('已取消连接');
+   context.store=new StrategyRoomStore({[this.game]:rules});
+   const {beginStrategy,advanceStrategy}=rules.strategy;
    let reserved;
    if(actor===0){
     let saved;

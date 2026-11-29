@@ -1,25 +1,25 @@
 import {INK_RULES as R,INK_MAPS,beginInk,advanceInk,sealInk,replayInk,playbackInk,upgradeInkMatch,groundAt} from '../src/ink.mjs';
 import {createInkMatchFeedback} from './ink-match-feedback.mjs';
 import {createInkRenderer,inkWorldPoint,inkScreenVector} from './ink-board.mjs';
-import {screenFraction,screenDelta,rotatedScreen} from './screen-coordinates.mjs';
+import {bindInkControls} from './ink-touch.mjs';
 import {localGameStorage as storage} from './storage.mjs';
 const SAVE='glimmer-ink-save',$=id=>document.getElementById(id);
-let active=false,match=null,running=false,raf=0,last=0,acc=0,previous=null,renderer,watch=null,reader=null,lastSound=0,aim=null,aimPoint=null,move={x:0,y:0},firing=false,diving=false,keys=new Set(),pointers=new Map(),lastSave=0,replayDone=false,lastOverlay='';
+let active=false,match=null,running=false,raf=0,last=0,acc=0,previous=null,renderer,resizeWatch,watch=null,reader=null,lastSound=0,aim=null,aimPoint=null,move={x:0,y:0},firing=false,diving=false,keys=new Set(),resetPointers=null,pendingShot=false,lastSave=0,replayDone=false,lastOverlay='';
 const root=()=>$('ink'),state=()=>match.state;
 let matchFeedback=createInkMatchFeedback(0);
 let sprayMode = 'auto', touchAim = false, audibleFlow = 'off', soundEnabled = true;
 try { if (storage.getItem('glimmer-ink-spray-mode') === 'manual') sprayMode = 'manual'; } catch {}
 const automatic = () => state().version >= 2 && sprayMode === 'auto';
 const effect=name=>window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:name}));
-function clearControls(){keys.clear();pointers.clear();move={x:0,y:0};firing=false;diving=false;aimPoint=null;touchAim=false;for(const el of root()?.querySelectorAll('[data-held]')||[])delete el.dataset.held;for(const n of root()?.querySelectorAll('.ink-stick i')||[])n.style.transform='';$('ink-dive')?.setAttribute('aria-pressed','false');}
+function clearControls(){keys.clear();resetPointers?.();pendingShot=false;move={x:0,y:0};firing=false;diving=false;aimPoint=null;touchAim=false;for(const el of root()?.querySelectorAll('[data-held]')||[])delete el.dataset.held;for(const n of root()?.querySelectorAll('.ink-stick i')||[])n.style.transform='';$('ink-dive')?.setAttribute('aria-pressed','false');}
 function save(){if(!match||watch)return;try{storage.setItem(SAVE,JSON.stringify(sealInk(match)));}catch{}}
 function restore(){try{const r=JSON.parse(storage.getItem(SAVE));if(r){match={state:replayInk(r),record:{...structuredClone(r),end:null}};if(upgradeInkMatch(match))save();return;}}catch{}match=beginInk();}
-export function openInk(){cancelAnimationFrame(raf);active=true;document.body.classList.add('ink-mode');if(!match)restore();lastSave=state().tick;running=false;mount();last=performance.now();raf=requestAnimationFrame(frame);}
-export function closeInk(){if(active)pause();matchFeedback.close();active=false;cancelAnimationFrame(raf);document.body.classList.remove('ink-mode');if(watch){watch=null;reader=null;replayDone=false;match=null;}}
+export function openInk(){cancelAnimationFrame(raf);active=true;document.body.classList.add('ink-mode');if(!match)restore();lastSave=state().tick;running=false;mount();}
+export function closeInk(){if(active)pause();matchFeedback.close();active=false;cancelAnimationFrame(raf);resizeWatch?.disconnect();resetPointers=null;renderer=null;aim=null;previous=null;document.body.classList.remove('ink-mode');if(watch){watch=null;reader=null;replayDone=false;match=null;}}
 export function inkMusicActive(){return active&&running;}
-function pause(){running=false;acc=0;previous=null;clearControls();save();hud();draw();}
-function toggle(){if(state().winner!==null||replayDone){fresh();return;}if(running){pause();return;}running=true;last=performance.now();acc=0;clearControls();hud();draw();$('ink-board').focus({preventScroll:true});}
-function fresh(){const config={seed:(Date.now()>>>0),map:$('ink-map')?.value||state()?.map||'dock',difficulty:$('ink-difficulty')?.value||state()?.difficulty||'normal'};watch=null;reader=null;replayDone=false;lastSave=0;match=beginInk(config);running=false;lastSound=0;acc=0;aim=null;previous=null;clearControls();lastOverlay='';save();mount();}
+function pause(){cancelAnimationFrame(raf);running=false;acc=0;previous=null;clearControls();save();hud();draw();}
+function toggle(){if(state().winner!==null||replayDone){fresh();return;}if(running){pause();return;}running=true;last=performance.now();acc=0;clearControls();hud();draw();raf=requestAnimationFrame(frame);$('ink-board').focus({preventScroll:true});}
+function fresh(){cancelAnimationFrame(raf);const config={seed:(Date.now()>>>0),map:$('ink-map')?.value||state()?.map||'dock',difficulty:$('ink-difficulty')?.value||state()?.difficulty||'normal'};watch=null;reader=null;replayDone=false;lastSave=0;match=beginInk(config);running=false;lastSound=0;acc=0;aim=null;previous=null;clearControls();lastOverlay='';save();mount();}
 function mount(){
  root().innerHTML=`<div class="ink-shell"><div class="ink-hud"><div class="ink-team"><span>● 我方</span><strong id="ink-score0">0.0%</strong></div><span class="ink-clock" id="ink-time">03:00</span><div class="ink-team"><strong id="ink-score1">0.0%</strong><span>对方 ◆</span></div><div class="ink-territory"><i id="ink-fill0"></i><i id="ink-fill1"></i></div></div><div class="ink-field"><canvas id="ink-board" tabindex="0" aria-label="微光喷射涂地战场"></canvas><div id="ink-toast" class="ink-toast" role="status"></div><div class="ink-pocket"><div class="ink-gauge" title="生命">♥<i><b id="ink-hp"></b></i></div><div class="ink-gauge" title="墨水">墨<i><b id="ink-ammo"></b></i></div></div><div class="ink-touch ink-touch-left"><div class="ink-stick" id="ink-move" role="group" aria-label="移动摇杆"><i></i><span>移动</span></div></div><div class="ink-touch ink-touch-right"><button class="ink-dive" id="ink-dive" aria-label="按住潜行补墨" aria-pressed="false">潜行</button><div class="ink-stick ink-fire" id="ink-aim" role="group" aria-label="瞄准摇杆"><i></i><span id="ink-aim-label">瞄准</span></div></div><div class="ink-overlay" id="ink-overlay"></div></div><div class="ink-controls"><span><kbd>WASD</kbd> 移动 · <span id="ink-mouse-label">鼠标瞄准</span> · <kbd>Shift</kbd> 潜行</span><button id="ink-pause">开始</button></div></div><aside class="ink-settings"><h2>微光喷射</h2><label>地图<select id="ink-map">${Object.entries(INK_MAPS).map(([id,m])=>`<option value="${id}">${m.name}</option>`).join('')}</select></label><label id="ink-spray-label">喷射<select id="ink-spray-mode"><option value="auto">自动喷射</option><option value="manual">按住喷射</option></select></label><label>对手<select id="ink-difficulty"><option value="normal">标准对战</option><option value="practice">轻松练习</option></select></label><button id="ink-new">新对局</button><button id="ink-export">导出回放</button><small>你与 3 名 AI 队友，对抗 4 名 AI。涂地占比决定胜负。</small><small>在己方墨水中潜行可加速补墨。</small></aside>`;
  $('ink-map').value=state().map;$('ink-difficulty').value=state().difficulty;$('ink-new').onclick=()=>{fresh();$('screen-settings-close')?.click();};$('ink-pause').onclick=toggle;
@@ -34,7 +34,12 @@ function mount(){
  };
  refreshControlLabels();
  matchFeedback.close();matchFeedback=createInkMatchFeedback(0);
- renderer=createInkRenderer($('ink-board'));bindInput();lastOverlay='';hud();draw();
+ const board=$('ink-board');
+ renderer=createInkRenderer(board);
+ resizeWatch?.disconnect();
+ resizeWatch=new ResizeObserver(()=>{if(active&&!running)draw();});
+ resizeWatch.observe(board);
+ bindInput();lastOverlay='';hud();draw();
 }
 function refreshControlLabels() {
   $('ink-aim-label').textContent = automatic() ? '瞄准' : '喷射';
@@ -83,88 +88,72 @@ function input() {
   if (aimPoint) {
     const dx = aimPoint.x-player.x, dy = aimPoint.y-player.y;
     if (Math.hypot(dx, dy) > 4) aim = Math.atan2(dy, dx);
-  } else if (automatic() && !touchAim && (world.x || world.y)) {
+  } else if (automatic() && !touchAim && !pendingShot && (world.x || world.y)) {
     aim = Math.atan2(world.y, world.x);
   }
   const dive = diving || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('Space');
-  return {...world, angle: aim ?? player.angle, fire: (automatic() || firing) && !dive, dive};
+  const spray = automatic() || firing || pendingShot;
+  pendingShot = false;
+  return {...world, angle: aim ?? player.angle, fire:spray && !dive, dive};
 }
-function frame(now){if(!active)return;const dt=Math.min(.1,(now-last)/1000);last=now;if(running){acc+=dt;while(acc>=R.dt){previous={players:state().players.map(p=>({...p}))};if(watch){const next=reader.next();if(next.done){running=false;replayDone=true;break;}match.state=next.value;}else advanceInk(match,input());acc-=R.dt;if(state().winner!==null){running=false;save();effect(state().winner===0?'victory':'damage');break;}}if(state().tick-lastSave>90){save();lastSave=state().tick;}for(const e of state().events)if(e.id>lastSound){if(state().version===1&&e.type==='fire'&&e.tick%3===0)effect('ink-shot');if(e.type==='splat')effect(e.target===0?'damage':'ink-splat');if(e.type==='hit'&&e.target===0)effect('damage');lastSound=e.id;}}hud();draw();raf=requestAnimationFrame(frame);}
+function frame(now) {
+  if (!active || !running) return;
+  const before = state().tick;
+  acc += Math.min(.1,(now-last)/1000);
+  last=now;
+  while(acc>=R.dt){
+    previous={players:state().players.map(p=>({x:p.x,y:p.y,respawn:p.respawn}))};
+    if(watch){
+      const next=reader.next();
+      if(next.done){running=false;replayDone=true;break;}
+      match.state=next.value;
+    }else advanceInk(match,input());
+    acc-=R.dt;
+    if(state().winner!==null){running=false;save();effect(state().winner===0?'victory':'damage');break;}
+  }
+  if (state().tick!==before || !running) {
+    if(state().tick-lastSave>90){save();lastSave=state().tick;}
+    for(const e of state().events)if(e.id>lastSound){
+      if(state().version===1&&e.type==='fire'&&e.tick%3===0)effect('ink-shot');
+      if(e.type==='splat')effect(e.target===0?'damage':'ink-splat');
+      if(e.type==='hit'&&e.target===0)effect('damage');
+      lastSound=e.id;
+    }
+    hud();
+  }
+  draw();
+  if(running)raf=requestAnimationFrame(frame);
+}
 function bindInput() {
   const canvas = $('ink-board');
-  function point(e) {
-    const f = screenFraction(canvas.getBoundingClientRect(), e, rotatedScreen(canvas));
-    return inkWorldPoint(renderer.view, f.x*canvas.clientWidth, f.y*canvas.clientHeight);
-  }
-  canvas.onpointerdown = e => {
-    if (!running || watch || e.pointerType === 'touch' || e.button !== 0) return;
-    firing = true;
-    aimPoint = point(e);
-    canvas.setPointerCapture(e.pointerId);
-    e.preventDefault();
-  };
-  canvas.onpointermove = e => {
-    if (e.pointerType !== 'touch' && running && !watch) aimPoint = point(e);
-  };
-  canvas.onpointerup = canvas.onlostpointercapture = () => { firing = false; };
-  canvas.onpointercancel = () => { firing = false; aimPoint = null; };
-  canvas.onpointerleave = e => { if (!canvas.hasPointerCapture(e.pointerId)) aimPoint = null; };
-  canvas.oncontextmenu = e => e.preventDefault();
-
-  for (const [id, type] of [['ink-move','move'], ['ink-aim','aim'], ['ink-dive','dive']]) {
-    const el = $(id);
-    const knob = el.querySelector('i');
-    const update = e => {
-      const origin = pointers.get(e.pointerId);
-      if (origin?.type !== type) return;
-      if (type === 'dive') {
-        diving = true;
-        el.setAttribute('aria-pressed','true');
-        return;
-      }
-      const delta = screenDelta(e.clientX-origin.x, e.clientY-origin.y, rotatedScreen(el));
-      const distance = Math.hypot(delta.x, delta.y);
-      const radius = el.clientWidth * .35;
-      const x = distance ? delta.x/distance : 0, y = distance ? delta.y/distance : 0;
-      // A small dead zone suppresses thumb jitter. Pushing the rim directly
-      // sets a direction; a tap at the centre keeps the current aim.
-      const strength = Math.min(1, Math.max(0, (distance-4)/(radius-4)));
-      if (type === 'move') move = {x:x*strength, y:y*strength};
-      else {
-        firing = true;
-        aimPoint = null;
-        if (strength > 0) {
-          touchAim = true;
-          const vector = inkScreenVector(renderer.view, x, y);
-          aim = Math.atan2(vector.y, vector.x);
-        }
-      }
-      knob.style.transform = `translate(${x*strength*22}px,${y*strength*22}px)`;
-    };
-    el.onpointerdown = e => {
-      if (!running || watch || [...pointers.values()].some(p => p.type === type)) return;
-      e.preventDefault();
-      const bounds = el.getBoundingClientRect();
-      pointers.set(e.pointerId, {type, x:bounds.x+bounds.width/2, y:bounds.y+bounds.height/2});
-      el.dataset.held = 'true';
-      el.setPointerCapture(e.pointerId);
-      update(e);
-    };
-    el.onpointermove = update;
-    const release = e => {
-      if (pointers.get(e.pointerId)?.type !== type) return;
-      pointers.delete(e.pointerId);
-      delete el.dataset.held;
-      if (type === 'move') move = {x:0,y:0};
-      else if (type === 'aim') { firing = false; touchAim = false; }
-      else { diving = false; el.setAttribute('aria-pressed','false'); }
-      if (knob) knob.style.transform = '';
-    };
-    el.onpointerup = el.onpointercancel = el.onlostpointercapture = release;
-  }
+  resetPointers = bindInkControls({
+    canvas, movePad:$('ink-move'), aimPad:$('ink-aim'), diveButton:$('ink-dive'),
+    enabled:() => active && running && !watch,
+    move(x,y) { move = {x,y}; },
+    aimAt(f) {
+      aimPoint = f && inkWorldPoint(renderer.view, f.x*canvas.clientWidth, f.y*canvas.clientHeight);
+      if (aimPoint) {
+        const p = state().players[0];
+        if (Math.hypot(aimPoint.x-p.x,aimPoint.y-p.y)>4) aim=Math.atan2(aimPoint.y-p.y,aimPoint.x-p.x);
+      } else touchAim=false;
+    },
+    aimAlong(x,y) {
+      const world = inkScreenVector(renderer.view,x,y);
+      aimPoint=null; touchAim=true; aim=Math.atan2(world.y,world.x);
+    },
+    fire(pressed,cancelled) {
+      firing=pressed;
+      if(pressed || cancelled) pendingShot=pressed;
+    },
+    dive(pressed) { diving=pressed; }
+  });
 }
 window.addEventListener('keydown',e=>{if(!active||e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,select,textarea,dialog,[data-screen-settings]'))return;if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'].includes(e.code)){e.preventDefault();if(running&&!watch)keys.add(e.code);}if(e.code==='Escape'&&running)pause();});
 window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{if(active)pause();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)pause();});window.addEventListener('pagehide',save);window.addEventListener('glimmer-screen-pause',()=>{if(active)pause();});window.addEventListener('glimmer-screen-layout',()=>{if(active){clearControls();draw();}});
-export function watchInk(record){replayInk(record);closeInk();active=true;watch=structuredClone(record);reader=playbackInk(watch);match=beginInk(record.config);match.state=reader.next().value;running=false;replayDone=false;previous=null;aim=null;lastSound=0;document.body.classList.add('ink-mode');mount();last=performance.now();raf=requestAnimationFrame(frame);}
+export function watchInk(record){replayInk(record);closeInk();active=true;watch=structuredClone(record);reader=playbackInk(watch);match=beginInk(record.config);match.state=reader.next().value;running=false;replayDone=false;previous=null;aim=null;lastSound=0;document.body.classList.add('ink-mode');mount();}
 
 export function inkNotice(message){if(active&&!running){const target=root().querySelector('.ink-subtitle');if(target)target.textContent=message;}}
+
+export {openInk as openGame, closeInk as closeGame, watchInk as watchGame, inkMusicActive as musicActive, replayInk as validateReplay};
+
+export {createInkFlowSound} from './ink-audio.mjs';

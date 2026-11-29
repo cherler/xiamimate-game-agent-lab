@@ -37,7 +37,7 @@ test('runner rush: a committed dodge escapes; an input after contact cannot undo
 });
 test('runner rush: historical versions reproduce their hashes and current recordings cannot masquerade as old rules',()=>{
  for(const [version,name] of [[1,'runner-1-pre-courier'],[2,'runner-2-pre-rush'],[3,'runner-3-before-forks']]){const rec=JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}.json`,import.meta.url)));assert.equal(fingerprint(replayRunner(rec)),rec.end.hash);assert.equal(replayRunner(rec).version,version);}
- let s=createRunner({seed:17});while(s.phase!=='finished')s=stepRunner(s);const rec=sealRunner({seed:17},[],s);assert.equal(rec.format,'runner-4');assert.deepEqual(replayRunner(rec),s);
+ let s=createRunner({seed:17});while(s.phase!=='finished')s=stepRunner(s);const rec=sealRunner({seed:17},[],s);assert.equal(rec.format,'runner-5');assert.deepEqual(replayRunner(rec),s);
  assert.throws(()=>replayRunner({...rec,options:{...rec.options,rules:2}}));assert.throws(()=>replayRunner({...rec,format:'runner-2'}));assert.throws(()=>replayRunner({...rec,end:{...rec.end,hash:'broken'}}));
 });
 test('runner rush: impact has a readable recoil or fall, while reduced motion removes flash and camera shake',()=>{

@@ -1,5 +1,5 @@
 import {localGameStorage as localStorage,sessionGameStorage as sessionStorage} from './storage.mjs';
-import {beginStrategy,advanceStrategy,sealStrategy,replayStrategy} from '../src/strategy.mjs';
+import {beginStrategy,advanceStrategy,sealStrategy,replayStrategy} from '../src/strategy-chess.mjs';
 import {board,bench,formation,chessPlan,interest,streakBonus,isCreepRound,synergyDetails,nextChessOpponent,scoutChess} from '../src/chess.mjs';
 import {UNITS,chessInfo,chessSkillText,ITEMS,LEVEL_XP,SHOP_ODDS} from '../src/chess-catalog.mjs';
 import {combatUnits} from '../src/chess-battle.mjs';
@@ -15,7 +15,7 @@ const phaseClock=new ChessPhaseClock();
 let phaseTimer=null,phaseCheckpoint=null,phaseSavedSecond=null,undoPlacement=null;
 const s=()=>match.state,own=()=>s().players[0],esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const sound=kind=>window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:kind}));
-let inFriend=false,soloMatch=null;
+let inFriend=false,soloMatch=null,beforeReplay=null;
 const friend=new ChessFriend(changed=>{
  if(!active)return;
  if(!friend.active){
@@ -56,9 +56,15 @@ export function openChess(){active=true;clock=performance.now();document.body.cl
  }if(!watch&&!review){prepareRivals();save();}render();animateBattle();startPhaseTimer();}
 export function closeChess(){
  if(inFriend){friend.detach();match=soloMatch;soloMatch=null;inFriend=false;resetFriendView();}
- if(active&&match?.state.phase==='battle'&&!document.hidden)played=Math.min(s().battle.ticks,played+(performance.now()-clock)/100*speed);phaseClock.suspend(true);save();active=false;clearInterval(timer);timer=null;clearInterval(phaseTimer);phaseTimer=null;document.body.classList.remove('chess-mode');cancelDrag();}
+ if(active&&match?.state.phase==='battle'&&!document.hidden)played=Math.min(s().battle.ticks,played+(performance.now()-clock)/100*speed);phaseClock.suspend(true);save();active=false;clearInterval(timer);timer=null;clearInterval(phaseTimer);phaseTimer=null;document.body.classList.remove('chess-mode');cancelDrag();
+ if(watch){
+  watch=null;watchIndex=0;resetFriendView();lastFxTick=-1;
+  ({match,review,lastReview,selected,equipment,inspect,phaseCheckpoint,played,battleFinished,lastBattleKey,undoPlacement}=beforeReplay);
+  beforeReplay=null;
+ }
+}
 function prepareRivals(){if(inFriend||watch||s().version<3||s().phase!=='prep')return;for(let actor=1;actor<8;actor++)if(s().players[actor].hp>0&&!s().players[actor].ready)for(const action of chessPlan(s(),actor))advanceStrategy(match,actor,action);}
-function newGame(){if(inFriend){closeChessFriend();return;}if(match&&!watch&&s().version<4)try{localStorage.setItem('glimmer-chess-save-before-glimmer5',JSON.stringify(sealStrategy(match)));}catch{}lastReview=null;undoPlacement=null;phaseClock.clear();phaseCheckpoint=null;shopOpen=true;sideOpen=false;review=null;lastFxTick=-1;clearInterval(timer);timer=null;watch=null;watchIndex=0;match=beginStrategy('chess',crypto.getRandomValues(new Uint32Array(1))[0]);selected=null;equipment=null;inspect=0;error='';lastBattleKey='';battleFinished=false;prepareRivals();save();if(active){render();startPhaseTimer();}}
+function newGame(){beforeReplay=null;if(inFriend){closeChessFriend();return;}if(match&&!watch&&s().version<4)try{localStorage.setItem('glimmer-chess-save-before-glimmer5',JSON.stringify(sealStrategy(match)));}catch{}lastReview=null;undoPlacement=null;phaseClock.clear();phaseCheckpoint=null;shopOpen=true;sideOpen=false;review=null;lastFxTick=-1;clearInterval(timer);timer=null;watch=null;watchIndex=0;match=beginStrategy('chess',crypto.getRandomValues(new Uint32Array(1))[0]);selected=null;equipment=null;inspect=0;error='';lastBattleKey='';battleFinished=false;prepareRivals();save();if(active){render();startPhaseTimer();}}
 function apply(action,remember=true){if(watch||review&&action.type!=='loot')return;try{const priorLayout=own().units.filter(u=>u.cell!==null).map(({uid,cell})=>({uid,cell}));const prior=own().units.filter(u=>u.star>1).map(u=>u.uid+u.star).join();
  if(inFriend){
   friend.act(action).then(()=>{if(!friend.active||!friend.state)return;undoPlacement=remember&&['move','bench','arrange'].includes(action.type)?{seq:s().seq,layout:priorLayout}:null;error='';render();})
@@ -173,7 +179,7 @@ function paintBattle(){if(!active||document.hidden||s().phase!=='battle'&&!revie
  if(!review&&tick>=battle.ticks&&!battleFinished){battleFinished=true;
  if(inFriend){const result=root().querySelector('#ac-battle-result');if(result)result.textContent='等待本轮结算';return;}
  if(!watch){review={battle,round:s().round};lastReview=review;advanceStrategy(match,-1,{type:'advance'});inspect=0;selected=null;equipment=null;cancelDrag();clearInterval(timer);timer=null;save();render();sound(battle.winner===0?'heal':'damage');return;}
-const result=root().querySelector('#ac-battle-result');if(result)result.textContent=battle.winner===0?(battle.pve?'野怪击败 · 获得装备':'获胜 · +1 金币'):battle.winner===-1?'平局 · −2 生命':'落败 · −'+battle.damage[0]+' 生命';const next=root().querySelector('#ac-next'),skip=root().querySelector('#ac-skip');if(next)next.disabled=!!watch;if(skip)skip.disabled=true;sound(battle.winner===0?'heal':'damage');if(watch)setTimeout(advanceWatch,600);}
+const result=root().querySelector('#ac-battle-result');if(result)result.textContent=battle.winner===0?(battle.pve?'野怪击败 · 获得装备':'获胜 · +1 金币'):battle.winner===-1?'平局 · −2 生命':'落败 · −'+battle.damage[0]+' 生命';const next=root().querySelector('#ac-next'),skip=root().querySelector('#ac-skip');if(next)next.disabled=!!watch;if(skip)skip.disabled=true;sound(battle.winner===0?'heal':'damage');if(watch){const playing=watch;setTimeout(()=>{if(watch===playing)advanceWatch();},600);}}
 }
 function paintBattleFocus(frame,previous){
  const unit=frame.units.find(u=>u.uid===selected),range=unit?(chessInfo(unit.type)?.range||1):0;
@@ -183,7 +189,10 @@ function paintBattleFocus(frame,previous){
  const label=root().querySelector('#ac-live-readout');if(label){label.textContent=unit?`${chessInfo(unit.type)?.name||'召唤物'} · ${moving?'走位':'交战'} · 普攻射程 ${range}`:selected?'棋子已退场':'自动战斗 · 点棋子看射程';if(unit)label.title='生命 '+unit.hp+' / '+unit.maxHp;}
 }
 async function exportReplay(){if(inFriend&&s().phase!=='ended')return;const record=inFriend?await friend.replay():watch||sealStrategy(match),url=URL.createObjectURL(new Blob([JSON.stringify(record)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='glimmer-chess-'+record.seed+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-export function watchChess(record){lastReview=null;shopOpen=false;sideOpen=false;review=null;lastFxTick=-1;replayStrategy(record);closeChess();active=true;document.body.classList.add('chess-mode');watch=record;watchIndex=0;match=beginStrategy('chess',record.seed,record.configs,record.format);lastBattleKey='';inspect=0;selected=null;render();advanceWatch();}
+export function watchChess(record){
+ replayStrategy(record);closeChess();
+ beforeReplay={match,review,lastReview,selected,equipment,inspect,phaseCheckpoint:phaseClock.key?phaseClock.snapshot():phaseCheckpoint,played,battleFinished,lastBattleKey,undoPlacement};
+ phaseClock.clear();phaseCheckpoint=null;lastReview=null;shopOpen=false;sideOpen=false;review=null;lastFxTick=-1;undoPlacement=null;active=true;document.body.classList.add('chess-mode');watch=record;watchIndex=0;match=beginStrategy('chess',record.seed,record.configs,record.format);lastBattleKey='';inspect=0;selected=null;render();advanceWatch();}
 function advanceWatch(){if(!active||!watch)return;while(watchIndex<watch.actions.length){const row=watch.actions[watchIndex++];advanceStrategy(match,row.actor,row.action);if(s().phase==='battle'&&row.action.type==='ready'){render();animateBattle();return;}}render();}
 function cancelDrag(){
  const d=drag;drag=null;d?.ghost?.remove();d?.dock?.remove();
@@ -276,3 +285,5 @@ export const chessMusicActive=()=>active&&!!match&&(!inFriend||!!friend.state&&f
 
 window.addEventListener('pagehide',()=>{if(inFriend)closeChess();});
 window.addEventListener('pageshow',e=>{if(e.persisted&&location.hash==='#chess'&&!active)openChess();});
+
+export {openChess as openGame, closeChess as closeGame, watchChess as watchGame, chessMusicActive as musicActive, replayStrategy as validateReplay, startChessFriend as startFriend, closeChessFriend as leaveFriend};

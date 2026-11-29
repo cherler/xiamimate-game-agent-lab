@@ -3,20 +3,19 @@ import {cardGuidance} from './card-guidance.mjs';
 import {localGameStorage as localStorage,sessionGameStorage as sessionStorage} from './storage.mjs';
 import {CARDS,CARD_LIST,STARTERS,HEROES,PRESETS,KEYWORDS,POWER_ALTERNATIVES} from '../src/catalog.mjs';
 import {cardInfo as lookupCard,cardActions,chooseCard,cardCandidates,cardActionText,validateDeck} from '../src/cards.mjs';
-import {beginStrategy,advanceStrategy,sealStrategy,replayStrategy} from '../src/strategy.mjs';
+import {beginStrategy,advanceStrategy,sealStrategy,replayStrategy} from '../src/strategy-cards.mjs';
 import {portrait} from './art.mjs';
 import {glyph,bindTableGestures,cancelCardDrag} from './card-table.mjs';
 import {cardPresentation} from '../src/card-events.mjs';
 import {sourceInfo,decoratePresentation,worthRemembering,timelineHTML,receiptHTML,presentCardAction,stopCardEffects} from './card-effects.mjs';
-import {UNITS,LEVEL_COST,formation,chessPlan,synergyLabels} from '../src/chess-v1.mjs';
 import {beginDraft,draftOptions,pickDraft,manaCurve} from '../src/draft.mjs';
 const root=()=>document.getElementById('strategy');
-let kind='cards',match=null,selected=null,mulligan=new Set(),cap={},active=false,busy=false,generation=0;
+const kind='cards';
+let match=null,selected=null,mulligan=new Set(),cap={},active=false,busy=false,generation=0;
 let faction='W',opponent='rule',room=null,poll=null,view=null,message='',lastAI='',modelTurn=-1,modelWaitUsed=0,recordToWatch=null,watchTimer=null;
 let deckKey='W-swarm',rivalDeck='auto',enemyDeckName='',draftSession=null;
 let cardDifficulty='practice';try{const value=localStorage.getItem('glimmer-card-difficulty');if(['practice','standard','challenge'].includes(value))cardDifficulty=value;}catch{}
 let openingFocus=null;
-let battleKey='',battleStarted=0,battleTimer=null;
 let presentedState=null,presenting=false,actionHistory=[],queuedSelection=null,suspendedCard=null;
 const usePeerRooms=()=>cap.peerRooms===true && !cap.rooms;
 let joiningFriend=false,peerStatus='',peerDetail='',retryPeer=false;
@@ -30,7 +29,7 @@ const me=()=>room?room.actor:0;
 const state=()=>presentedState||(room?view?.state:match?.state);
 const cardInfo=id=>lookupCard(id,state()?.version||4);
 const freshSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-window.addEventListener('keydown',e=>{if(active&&kind==='cards'&&e.key==='Escape'&&!root().querySelector('dialog[open]')){selected=null;cancelCardDrag();render();}});
+window.addEventListener('keydown',e=>{if(active&&e.key==='Escape'&&!root().querySelector('dialog[open]')){selected=null;cancelCardDrag();render();}});
 const escape=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 function savedDeck(f){try{const d=JSON.parse(localStorage.getItem('glimmer-deck-'+f));if(validateDeck(f,d))return d;}catch{}return STARTERS[f];}
 function savedDraft(){try{const deck=JSON.parse(localStorage.getItem('glimmer-draft-'+faction));return validateDeck(faction,deck)?deck:null;}catch{return null;}}
@@ -40,9 +39,9 @@ function curveHTML(deck){const counts=manaCurve(deck);return `<div class="mana-c
 
 function rememberRoom(value){try{const key='glimmer-room-'+kind;value?sessionStorage.setItem(key,JSON.stringify(value)):sessionStorage.removeItem(key);}catch{}}
 function savedRoom(){try{const value=JSON.parse(sessionStorage.getItem('glimmer-room-'+kind));return /^[A-F0-9]{6}$/.test(value?.code)&&/^[a-f0-9]{48}$/.test(value?.token)&&[0,1].includes(value?.actor)?value:null;}catch{return null;}}
-function cancel(){openingFocus=null;queuedSelection=null;cancelCardDrag();stopCardEffects();presentedState=null;presenting=false;actionHistory=[];generation++;busy=false;clearInterval(poll);clearInterval(watchTimer);clearInterval(battleTimer);poll=null;watchTimer=null;battleTimer=null;battleKey='';}
+function cancel(){openingFocus=null;queuedSelection=null;cancelCardDrag();stopCardEffects();presentedState=null;presenting=false;actionHistory=[];generation++;busy=false;clearInterval(poll);clearInterval(watchTimer);poll=null;watchTimer=null;}
 function saveCard(){
- if(kind!=='cards'||room||recordToWatch||!match)return;
+ if(room||recordToWatch||!match)return;
  suspendedCard={record:sealStrategy(match),history:actionHistory,faction,deckKey,rivalDeck,cardDifficulty};
  try{localStorage.setItem('glimmer-card-save',JSON.stringify(suspendedCard));}catch{}
 }
@@ -56,7 +55,8 @@ function resumeCard(){
 }
 export function updateStrategyProviders(providers){cap=providers;if(active)render();}
 export function openStrategy(game,providers={},restore=true){
- peers.disconnect();joiningFriend=false;retryPeer=false;cancel();active=true;kind=game;cap=providers;room=null;view=null;recordToWatch=null;message='';lastAI='';
+ if(game!==kind)throw Error('未知游戏');
+ peers.disconnect();joiningFriend=false;retryPeer=false;cancel();active=true;cap=providers;room=null;view=null;recordToWatch=null;message='';lastAI='';
  const previous=restore&&location.protocol.startsWith('http')?savedRoom():null;
  if(previous?.transport==='peer'&&usePeerRooms())connectRoom(previous,true);
  else if(previous&&previous.transport!=='peer'&&cap.rooms)connectRoom(previous);
@@ -66,7 +66,7 @@ function newMatch(){suspendedCard=null;rememberRoom(null);singleMatch();}
 function singleMatch(){
  cancel();room=null;view=null;recordToWatch=null;selected=null;mulligan.clear();message='';lastAI='';modelTurn=-1;
  const seed=freshSeed(),rival=PRESETS.find(d=>d.id===rivalDeck)||PRESETS[seed%PRESETS.length];enemyDeckName=rival.name;
- match=beginStrategy(kind,seed,kind==='cards'?[config(),{faction:rival.faction,deck:rival.deck}]:undefined);render();pump();
+ match=beginStrategy(kind,seed,[config(),{faction:rival.faction,deck:rival.deck}]);render();pump();
 }
 function flushSelection(){if(queuedSelection&&state()?.phase==='play'&&state().turn===me()&&state().players[me()].hand.some(c=>c.uid===queuedSelection))selected=queuedSelection;queuedSelection=null;}
 const canAct=()=>active&&!joiningFriend&&!busy&&!presenting&&!recordToWatch&&state()?.winner===null&&(room?.transport!=='peer'||peerStatus==='connected'&&!view?.paused);
@@ -181,7 +181,7 @@ function cardSettings(focusRoom=false){
  updateRoomClock();
 }
 function bind(id,fn,event='click'){root().querySelector('#'+id)?.addEventListener(event,fn);}
-function render(){if(!active||kind==='cards'&&root().querySelector('#deck-dialog[open]'))return;if(kind==='cards')renderCards();else renderChess();updateRoomClock();}
+function render(){if(!active||root().querySelector('#deck-dialog[open]'))return;renderCards();updateRoomClock();}
 function updateRoomClock(){
  const box=root().querySelector('.room-controls');if(!room||!box)return;
  let clock=box.querySelector('#room-clock');if(!clock){clock=document.createElement('p');clock.id='room-clock';box.append(clock);}
@@ -190,7 +190,7 @@ function updateRoomClock(){
   clock.textContent=peerDetail || (s?'等待好友重新连接':'等待朋友加入');
   return;
  }
- clock.textContent=!s?'加入后开始计时':s.winner!==null?'对局已结束':(kind==='cards'?(s.phase==='mulligan'?'确认起手':s.turn===me()?'你的回合':'对方回合'):s.phase==='battle'?'自动战斗':'准备阶段')+' · 剩余 '+seconds+' 秒';
+ clock.textContent=!s?'加入后开始计时':s.winner!==null?'对局已结束':(s.phase==='mulligan'?'确认起手':s.turn===me()?'你的回合':'对方回合')+' · 剩余 '+seconds+' 秒';
 }
 function rememberAction(entry){if(worthRemembering(entry)&&!actionHistory.some(e=>e.seq===entry.seq)){actionHistory.push(entry);actionHistory=actionHistory.slice(-24);}}
 function showActionHistory(seq){
@@ -211,7 +211,7 @@ async function receiveCardRoom(next,before,gen){
 }
 async function apply(action){
  if(!action||!canAct())return;
- const gen=generation,before=kind==='cards'?state():null;
+ const gen=generation,before=state();
  try{
   if(room){busy=true;const next=await roomRequest('action','POST',{seq:state().seq,action});if(gen!==generation)return;selected=null;mulligan.clear();message='';if(before)await receiveCardRoom(next,before,gen);else view=next;}
   else {advanceStrategy(match,action.type==='advance'?-1:me(),action);selected=null;mulligan.clear();message='';if(before){busy=true;await presentStep(before,match.state,cardPresentation(match.state),gen);}}
@@ -219,7 +219,6 @@ async function apply(action){
  }catch(e){if(gen!==generation)return;busy=false;presenting=false;presentedState=null;message=e.message;render();}
 }
 async function pump(){
- if(kind==='chess'){pumpChess();return;}
  if(!active||room||busy||recordToWatch||!match||match.state.winner!==null)return;
  const s=match.state,actor=1;
  if(s.phase==='mulligan'){if(!s.kept[actor])advanceStrategy(match,actor,chooseCard(s,actor));render();if(match.state.phase!=='play')return;}
@@ -253,10 +252,10 @@ function seatFor(code){
  try{sessionStorage.setItem('cards-room-pending',JSON.stringify(pendingSeat));}catch{}
  return pendingSeat.token;
 }
-export function openCardFriendSettings(){if(active&&kind==='cards')cardSettings(true);}
+export function openCardFriendSettings(){if(active)cardSettings(true);}
 export function startCardFriend(code){
  if(room?.code===code)return Promise.resolve(room);
- if(!active||kind!=='cards'||room||joiningFriend||!/^\d{6}$/.test(code))throw Error('请先退出当前房间');
+ if(!active||room||joiningFriend||!/^\d{6}$/.test(code))throw Error('请先退出当前房间');
  return matchFriend(code);
 }
 export const closeCardFriend=()=>leaveCardRoom();
@@ -320,7 +319,7 @@ function connectRoom(data,restorePeer=false){
   if(pending||busy||presenting||gen!==generation)return;pending=true;
   try{const next=await roomRequest('', 'GET', data.transport==='peer'?{since:view?.state?.seq}:undefined);if(gen!==generation||busy||presenting||next.state?.seq<view?.state?.seq)return;const changed=connectionError||next.state?.seq!==view?.state?.seq||next.waiting!==view?.waiting||next.paused!==view?.paused;
    const before=view?.state;if(connectionError){message='';connectionError=false;}
-   if(changed&&kind==='cards'){busy=true;try{await receiveCardRoom(next,before,gen);}finally{if(gen===generation){busy=false;flushSelection();saveCard();render();}}}else{view=next;if(changed)render();else updateRoomClock();}
+   if(changed){busy=true;try{await receiveCardRoom(next,before,gen);}finally{if(gen===generation){busy=false;flushSelection();saveCard();render();}}}else{view=next;if(changed)render();else updateRoomClock();}
   }catch(e){
    if(gen===generation){
     if(e.message==='房间已关闭'||e.message==='房间凭据无效'){
@@ -343,13 +342,8 @@ async function roomRequest(suffix,method='GET',body){const auth=room;
 async function exportRecord(){try{const rec=room?await roomRequest('replay'):recordToWatch||sealStrategy(match);const url=URL.createObjectURL(new Blob([JSON.stringify(rec)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='glimmer-'+rec.game+'-'+rec.seed+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){message=e.message;render();}}
 export function watchStrategy(record,providers={}){
  replayStrategy(record);openStrategy(record.game,providers,false);cancel();recordToWatch=record;match=beginStrategy(record.game,record.seed,record.configs,record.format);let index=0;render();
- if(kind==='cards'){
   const gen=generation;async function nextCard(){if(gen!==generation)return;if(index>=record.actions.length){message='回放结束';render();return;}const before=match.state,row=record.actions[index++];advanceStrategy(match,row.actor,row.action);await presentStep(before,match.state,cardPresentation(match.state),gen);if(gen===generation){render();watchTimer=setTimeout(nextCard,140);}}
-  watchTimer=setTimeout(nextCard,200);return;
- }
- watchTimer=setInterval(()=>{if(index>=record.actions.length){clearInterval(watchTimer);message='回放结束';render();return;}
-  if(kind==='chess'&&match.state.phase==='battle'&&performance.now()-battleStarted<Math.max(1000,match.state.battle.ticks*100))return;
-  const row=record.actions[index++];advanceStrategy(match,row.actor,row.action);render();},450);
+  watchTimer=setTimeout(nextCard,200);
 }
 function editDeck(edit=true){
  const dialog=root().querySelector('#deck-dialog'),initial=config().deck,counts=Object.fromEntries(CARD_LIST.map(c=>[c.id,initial.filter(id=>id===c.id).length]));
@@ -383,66 +377,6 @@ function startDraft(){
  dialog.onclose=()=>render();show();dialog.showModal();
 }
 
-function chessCells(s){
- let units=s.players.flatMap((p,actor)=>p.units.filter(u=>u.cell!==null).map(u=>({...u,actor})));
- if(s.phase==='battle'&&s.battle){const tick=Math.min(s.battle.ticks,Math.floor((performance.now()-battleStarted)/100));const frame=s.battle.frames.findLast(f=>f.tick<=tick)||s.battle.frames[0];units=frame.units;}
- return Array.from({length:36},(_,pos)=>{
-  const cell=me()===0?pos:35-pos,u=units.find(u=>u.cell===cell),c=u?(UNITS[u.type]||{name:'维修偶',art:'T02'}):null;
-  return `<button class="chess-cell ${pos>=18?'home-cell':'away-cell'} ${selected===u?.uid?'chosen':''} ${selected&&pos>=18&&s.phase==='prep'?'placeable':''}" data-cell="${cell}" ${s.phase!=='prep'||s.players[me()].ready?'disabled':''} aria-label="${c?c.name+'，'+u.star+'星':'空位'}，第 ${Math.floor(pos/6)+1} 行第 ${pos%6+1} 列">
-  ${u?`<span class="chess-piece ${u.actor===me()?'own-piece':'enemy-piece'}">${portrait(c.art)}<span class="piece-name">${c.name.slice(0,2)}</span><span class="piece-stars">${'★'.repeat(u.star)}</span>${u.hp!==undefined?`<span class="piece-health"><i style="width:${Math.max(0,u.hp/u.maxHp*100)}%"></i></span>`:''}</span>`:''}</button>`;
- }).join('');
-}
-function renderChess(){
- const s=state(),actor=me(),p=s?.players[actor],enemy=s?.players[1-actor];
- if(!s){root().innerHTML=`<div class="tabletop-head"><h1>微光棋阵</h1></div><div class="waiting-room">房间已建立<strong>${escape(room?.code)}</strong><span>朋友输入房间码即可加入。</span><p>${escape(message)}</p><button id="chess-leave" class="secondary">返回单人练习</button></div>`;bind('chess-leave',newMatch);return;}
- if(s.phase==='battle'&&battleKey!==s.round+'/'+s.seq){battleKey=s.round+'/'+s.seq;battleStarted=room?performance.now()-Math.max(0,(s.battle.ticks*100)-(view.deadline-view.now)):performance.now();}
- const picked=p.units.find(u=>u.uid===selected),info=picked?UNITS[picked.type]:null;
- const free=p.units.filter(u=>u.cell===null),onboard=p.units.filter(u=>u.cell!==null),mutable=s.phase==='prep'&&!p.ready&&!recordToWatch;
- const status=s.winner!==null?(s.winner===-1?'平局':s.winner===actor?'你获胜了':'对手获胜'):s.phase==='battle'?'自动战斗中':p.ready?'等待对手准备':'购买并布阵';
- root().innerHTML=`<div class="tabletop-head"><div><h1>微光棋阵</h1><p>买棋、三合一升星、搭配羁绊，让伙伴自动战斗。</p></div><span class="table-status">${status}</span></div>
- <div class="tabletop-layout"><section class="chess-table">
- <div class="chess-score"><span>对手 ♥ ${Math.max(0,enemy.hp)} · 人口 ${enemy.level}</span><strong>第 ${s.round} 轮</strong><span>你 ♥ ${Math.max(0,p.hp)}</span></div>
- <div class="chess-grid" aria-label="六乘六棋盘">${chessCells(s)}</div>
- <div class="chess-synergies">${synergyLabels(onboard).join(' / ')||'两种不同棋子共享种族或职业，即可激活羁绊。'}</div>
- <div class="bench-label">备战席 <span>${free.length}/5 · 点击棋子，再点下半场格子</span></div>
- <div class="chess-bench">${Array.from({length:5},(_,i)=>{const u=free[i];return u?`<button class="bench-piece ${selected===u.uid?'chosen':''}" data-bench="${u.uid}" ${!mutable?'disabled':''}>${portrait(UNITS[u.type].art)}<span>${UNITS[u.type].name}</span><small>${'★'.repeat(u.star)}</small></button>`:'<span class="bench-empty"></span>';}).join('')}</div>
- <div class="shop-heading"><h2>商店</h2><span>${p.gold} 金币 · 下轮利息 +${Math.min(3,Math.floor(p.gold/5))}</span></div>
- <div class="chess-shop">${p.shop.map((id,slot)=>{const c=UNITS[id];return c?`<button class="shop-piece" title="${escape(c.effect)}" data-buy="${slot}" ${!mutable||p.gold<c.cost?'disabled':''}><strong>${c.cost} 金币</strong>${portrait(c.art)}<b>${c.name}</b><small>${c.race} / ${c.role}</small><small>生命 ${c.hp} · 攻击 ${c.attackValue}</small><span>${p.units.some(u=>u.type===id)?'已有同名，收集合成':'购买'}</span></button>`:'<div class="shop-empty">已购买</div>';}).join('')}</div>
- </section><aside class="tabletop-rail">
- <section><h2>${info?.name||'准备阶段'}</h2><p>${info?`${info.race} / ${info.role} · ${picked.star} 星。${info.effect}`:'先买棋子，再放到下半场。三个同名同星棋子自动合成；同名棋子只算一个羁绊成员。'}</p>${info?`<p>一星基础：生命 ${info.hp}，攻击 ${info.attackValue}，间隔 ${info.interval} 秒，射程 ${info.range} 格。</p>`:''}
- ${picked?`<div class="table-buttons"><button id="chess-bench" class="quiet" ${!mutable||picked.cell===null?'disabled':''}>放回备战席</button><button id="chess-sell" class="quiet" ${!mutable?'disabled':''}>卖出 +${UNITS[picked.type].cost*3**(picked.star-1)}</button></div>`:''}
- <div class="table-buttons"><button id="chess-arrange" class="secondary" ${!mutable?'disabled':''}>自动布阵</button><button id="chess-level" class="quiet" ${!mutable||!LEVEL_COST[p.level]||p.gold<LEVEL_COST[p.level]?'disabled':''}>人口 ${p.level} → ${Math.min(6,p.level+1)}${LEVEL_COST[p.level]?' · '+LEVEL_COST[p.level]+' 金':''}</button></div>
- <div class="table-buttons"><button id="chess-roll" class="quiet" ${!mutable||p.gold<2?'disabled':''}>刷新 · 2 金</button><button id="chess-lock" class="quiet" ${!mutable?'disabled':''}>${p.locked?'解锁商店':'锁定商店'}</button></div>
- <button id="chess-ready" class="primary" ${!mutable?'disabled':''}>${p.ready?'已准备':'开始战斗'} · ${onboard.length}/${p.level} 上场</button>
- ${s.phase==='battle'&&!room&&!recordToWatch?'<button id="chess-skip" class="secondary">跳过战斗动画</button>':''}
- <p class="table-notice" role="status">${escape(message||lastAI)}</p></section>
- <section class="table-settings"><label for="chess-opponent">对手</label><select id="chess-opponent" ${room?'disabled':''}><option value="rule" ${opponent==='rule'?'selected':''}>规则经营</option><option value="laya" ${opponent==='laya'?'selected':''} ${!cap.laya?'disabled':''}>Laya 经营方向${cap.laya?'':'（需本机服务）'}</option></select><div class="table-buttons"><button id="chess-new" class="secondary">${room?'返回单人练习':'重新开局'}</button><button id="chess-export" class="quiet" ${room&&s.winner===null?'disabled':''}>导出回放</button></div></section>
- <section class="room-controls"><h2>好友对战</h2>${room?'<p>房间 '+room.code+' · 已连接</p>':`<button class="secondary" id="room-create" ${!cap.rooms?'disabled title="好友房间需要联机服务"':''}>创建房间</button><div class="room-join"><input id="room-code" maxlength="6" placeholder="六位房间码" aria-label="房间码"><button class="quiet" id="room-join" ${!cap.rooms?'disabled title="好友房间需要联机服务"':''}>加入</button></div>`}</section>
- ${s.lastBattle?`<section><h2>上一轮</h2><p>${s.lastBattle.winner===-1?'平局':s.lastBattle.winner===actor?'你赢下战斗':'对手赢下战斗'} · 你损失 ${s.lastBattle.damage[actor]} 生命</p><ol class="chess-stats">${s.lastBattle.stats.filter(u=>u.actor===actor).sort((a,b)=>b.dealt-a.dealt).slice(0,3).map(u=>`<li>${UNITS[u.type]?.name||'维修偶'}<span>伤害 ${u.dealt} / 治疗 ${u.healed}</span></li>`).join('')}</ol></section>`:''}
- </aside></div>`;
- root().querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>apply({type:'buy',slot:Number(b.dataset.buy),keep:selected}));
- root().querySelectorAll('[data-bench]').forEach(b=>b.onclick=()=>{selected=b.dataset.bench;render();});
- bindChessCells();bind('chess-bench',()=>apply({type:'bench',uid:selected}));bind('chess-sell',()=>apply({type:'sell',uid:selected}));
- bind('chess-arrange',()=>apply(formation(s,actor)));bind('chess-level',()=>apply({type:'level'}));bind('chess-roll',()=>apply({type:'roll'}));bind('chess-lock',()=>apply({type:'lock'}));bind('chess-ready',()=>apply({type:'ready'}));bind('chess-skip',()=>apply({type:'advance'}));
- bind('chess-new',newMatch);bind('chess-export',exportRecord);bind('chess-opponent',e=>{opponent=e.target.value;newMatch();},'change');bind('room-create',()=>enterRoom(false));bind('room-join',()=>enterRoom(true));
- if(s.phase==='battle'&&!battleTimer){const gen=generation;battleTimer=setInterval(()=>{
-   const current=state();if(!active||gen!==generation||current?.phase!=='battle'){clearInterval(battleTimer);battleTimer=null;return;}
-   const grid=root().querySelector('.chess-grid');if(grid)grid.innerHTML=chessCells(current);
-   if(!room&&!recordToWatch&&performance.now()-battleStarted>=Math.max(1000,current.battle.ticks*100)){clearInterval(battleTimer);battleTimer=null;apply({type:'advance'});}
-  },100);}
-}
-function bindChessCells(){root().querySelectorAll('[data-cell]').forEach(b=>b.onclick=()=>{
- const s=state(),p=s.players[me()],cell=Number(b.dataset.cell),u=p.units.find(u=>u.cell===cell);
- if(selected&&p.units.some(u=>u.uid===selected))apply({type:'move',uid:selected,cell});else if(u){selected=u.uid;render();}
-});}
-async function pumpChess(){
- if(!active||room||busy||recordToWatch||!match||match.state.phase!=='prep'||match.state.players[1].ready||match.state.winner!==null)return;
- busy=true;const gen=generation,s=match.state;let style='balanced',source='规则经营';render();
- if(opponent==='laya')try{const r=await fetch('/api/strategy-decision',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(2500),body:JSON.stringify({game:'chess',state:s,actor:1,provider:'laya'})});if(!r.ok)throw Error();const a=await r.json();if(!['balanced','economy','strength','level'].includes(a.id))throw Error();style=a.id;source='Laya 选方向，程序执行';}catch{source='规则接手';}
- await new Promise(r=>setTimeout(r,250));if(!active||gen!==generation)return;
- const actions=chessPlan(match.state,1,style);for(const action of actions)advanceStrategy(match,1,action);
- match.record.decisions??=[];match.record.decisions.push({round:s.round,actor:1,source,style,operations:actions.length});
- lastAI=source+'：'+({balanced:'兼顾阵容与存款',economy:'保留利息',strength:'花钱补强',level:'优先升级人口'})[style];busy=false;render();
-}
+export const strategyMusicActive=()=>active&&!!state()&&state().phase!=='ended';
 
-export const strategyMusicActive=()=>active&&kind==='cards'&&!!state()&&state().phase!=='ended';
+export {openStrategy as openGame, closeStrategy as closeGame, watchStrategy as watchGame, strategyMusicActive as musicActive, updateStrategyProviders as setProviders, replayStrategy as validateReplay, startCardFriend as startFriend, closeCardFriend as leaveFriend};

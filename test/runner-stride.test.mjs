@@ -5,9 +5,9 @@ import {runnerWorld,RUNNER_WORLDS} from '../web/runner-world.mjs';
 import {courierPose,courierBodyPoint} from '../web/runner-courier.mjs';
 import {runnerProjection,runnerVehicleGeometry,runnerLaneHazards} from '../web/runner-view.mjs';
 const active=()=>({...createRunner({seed:17}),phase:'running',countdown:0,speed:34,time:2,z:35});
-test('runner scenery: six distinct worlds can start a run and all six cycle without discontinuous distance',()=>{
- assert.equal(new Set(RUNNER_WORLDS.map(w=>w.id)).size,6);
- for(const start of RUNNER_WORLDS){const visits=new Set();for(let chapter=0;chapter<6;chapter++){const r=runnerWorld(chapter*400,start.id);visits.add(r.zone.id);assert.equal(r.progress,0);assert.equal(r.remaining,400);assert.equal(r.next.id,runnerWorld(chapter*400+400,start.id).zone.id);}assert.equal(visits.size,6);assert.equal(runnerWorld(2400,start.id).zone.id,start.id);}
+test('runner scenery: nine distinct worlds can start a run and all nine cycle without discontinuous distance',()=>{
+ assert.equal(new Set(RUNNER_WORLDS.map(w=>w.id)).size,9);
+ for(const start of RUNNER_WORLDS){const visits=new Set();for(let chapter=0;chapter<9;chapter++){const r=runnerWorld(chapter*400,start.id);visits.add(r.zone.id);assert.equal(r.progress,0);assert.equal(r.remaining,400);assert.equal(r.next.id,runnerWorld(chapter*400+400,start.id).zone.id);}assert.equal(visits.size,9);assert.equal(runnerWorld(3600,start.id).zone.id,start.id);}
  assert.equal(runnerWorld(0,'unknown').zone.id,'station');assert.equal(runnerWorld(1200,'snow',2).zone.id,'station');
 });
 test('runner camera: switching lanes cannot move lane boundaries; feet and obstacle ground share the same projection',()=>{
@@ -41,6 +41,6 @@ test('runner poses: jumping tucks both legs, landing absorbs weight, turning rec
  assert.ok(courierPose(s,{turnAt:s.time-.11,turnDirection:1}).turn>.1);assert.ok(Math.abs(courierPose(s,{turnAt:s.time-.4,turnDirection:1}).turn)<1e-8);
  assert.deepEqual(courierPose(s,{reduced:true}),courierPose({...s,z:87},{reduced:true}));
 });
-test('runner scenery is replay metadata, never a change to obstacle timing or collision outcome',()=>{
- let s=createRunner({seed:17});while(s.phase!=='finished')s=stepRunner(s);for(const scenery of RUNNER_WORLDS.map(w=>w.id)){const r=sealRunner({seed:17,scenery},[],s);assert.deepEqual(replayRunner(r),s);assert.equal(r.options.scenery,scenery);}
+test('in historical version 4 scenery is replay metadata and cannot change obstacle timing or collision outcome',()=>{
+ let s=createRunner({seed:17,rules:4});while(s.phase!=='finished')s=stepRunner(s);for(const scenery of RUNNER_WORLDS.map(w=>w.id)){const r=sealRunner({seed:17,scenery},[],s);assert.deepEqual(replayRunner(r),s);assert.equal(r.options.scenery,scenery);}
 });

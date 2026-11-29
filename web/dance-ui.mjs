@@ -13,10 +13,13 @@ const sources=new Map();
 try{options.offset=Math.max(-150,Math.min(150,Number(storage.getItem('rhythm-offset'))||0));}catch{}
 const observer=new ResizeObserver(()=>{const canvas=root().querySelector('canvas');if(!canvas)return;const d=Math.min(2,devicePixelRatio||1);canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);paint();});
 function best(){try{return JSON.parse(storage.getItem((state?.version===1?'rhythm-best-':'rhythm2-best-')+options.song+'-'+options.difficulty));}catch{return null;}}
-function fresh(){feedbackLog=new RhythmFeedback();music.stop();running=false;pending=false;generation++;sources.clear();watch=null;inputs=[];cursor=0;saved=false;recordOptions={...options,seed:41003,musicMix:'sections'};state=createRhythm(recordOptions);render();}
+function fresh(){replayReturn=null;feedbackLog=new RhythmFeedback();music.stop();running=false;pending=false;generation++;sources.clear();watch=null;inputs=[];cursor=0;saved=false;recordOptions={...options,seed:41003,musicMix:'sections'};state=createRhythm(recordOptions);render();}
+let replayReturn=null;
+function captureSolo(){return {state,options:{...options},recordOptions,inputs,watch,cursor,saved,feedbackLog,lead,musicError};}
+function restoreSolo(savedMatch){({state,options,recordOptions,inputs,watch,cursor,saved,feedbackLog,lead,musicError}=savedMatch);}
 export function openDance(){active=true;document.body.classList.add('motion-mode','rhythm-mode');window.scrollTo(0,0);if(!state)fresh();else render();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);}
-export function closeDance(){if(active&&running)pause();generation++;pending=false;active=false;music.stop();sources.clear();observer.disconnect();cancelAnimationFrame(raf);document.body.classList.remove('motion-mode','rhythm-mode');}
-export function watchDance(record){feedbackLog=new RhythmFeedback();replayRhythm(record);closeDance();recordOptions=record.options;state=createRhythm({...record.options,version:record.format==='rhythm-1'?1:2});options={song:state.song,difficulty:state.difficulty,offset:state.offset};inputs=[];watch=record;cursor=0;saved=true;openDance();}
+export function closeDance(){if(active&&running)pause();generation++;pending=false;active=false;music.stop();sources.clear();observer.disconnect();cancelAnimationFrame(raf);document.body.classList.remove('motion-mode','rhythm-mode');if(watch&&replayReturn){restoreSolo(replayReturn);replayReturn=null;}}
+export function watchDance(record){replayRhythm(record);closeDance();replayReturn=captureSolo();feedbackLog=new RhythmFeedback();musicError='';recordOptions=record.options;state=createRhythm({...record.options,version:record.format==='rhythm-1'?1:2});options={song:state.song,difficulty:state.difficulty,offset:state.offset};inputs=[];watch=record;cursor=0;saved=true;openDance();}
 async function start(){if(friend){await friend.ready();return;}await startLocal();}
 async function startLocal(){if(pending)return;musicError='';if(state.phase==='finished')fresh();pending=true;const token=++generation;paint();
  try{if(!state.time)window.dispatchEvent(new CustomEvent('glimmer-enable-sound'));const ready=await music.play(SONGS[state.song],state.time,{version:state.version,difficulty:state.difficulty,mix:recordOptions?.musicMix});if(!ready||!active||token!==generation)return;running=true;resumeReleaseAt=state.held.some(Boolean)&&!watch?state.time+180:null;if(!music.context)root().querySelector('#rhythm-notice').textContent='当前浏览器无音频输出，已进入静音练习。';}
@@ -77,7 +80,7 @@ window.addEventListener('glimmer-screen-pause',()=>{if(active){if(pending){gener
 export const danceFriendAdapter = {
  options: () => ({song:options.song,difficulty:options.difficulty}),
  enter(config,hooks,resume) {
-  if(!friend)soloSnapshot={state,options:{...options},recordOptions,inputs,watch,cursor,saved,feedbackLog};
+  if(!friend)soloSnapshot=captureSolo();
   friend=hooks;music.stop();options={...options,song:config.song,difficulty:config.difficulty};
   recordOptions={...config,offset:options.offset,musicMix:'sections'};state=resume?.state||createRhythm(recordOptions);
   inputs=resume?.inputs||[];watch=null;cursor=0;saved=true;feedbackLog=new RhythmFeedback();
@@ -98,7 +101,9 @@ export const danceFriendAdapter = {
  paint,
  leave() {
   friend=null;music.stop();running=false;pending=false;generation++;sources.clear();
-  if(soloSnapshot)({state,options,recordOptions,inputs,watch,cursor,saved,feedbackLog}=soloSnapshot);
+  if(soloSnapshot)restoreSolo(soloSnapshot);
   soloSnapshot=null;render();
  }
 };
+
+export {openDance as openGame, closeDance as closeGame, watchDance as watchGame, replayRhythm as validateReplay, danceFriendAdapter as raceAdapter};

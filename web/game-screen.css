@@ -181,9 +181,6 @@ body.game-screen .pong-skills small,body.game-screen .pong-skills kbd{display:no
  body.game-screen .visual-table .unit-card .unit-name{font-size:8px;position:absolute;top:2px;left:2px}
  body.game-screen .visual-table .unit-card .stat-badge{width:18px;height:18px}
  body.game-screen .visual-table .unit-card .stat-badge>b{font-size:12px!important}
- body.game-screen #arcade #pong-view-controls{position:absolute;bottom:6px;left:8px;z-index:2;margin:0}
- body.game-screen #arcade #pong-view-controls>span{display:none}
- body.game-screen #arcade:has(#pong-view-controls:not([hidden])) .start-row{padding-left:210px}
  body.game-screen .pong-skills{padding:3px;gap:5px}
  body.game-screen .pong-skills button{display:flex;flex-direction:row;gap:5px;justify-content:center}
 }
@@ -216,8 +213,7 @@ body.game-screen .screen-motion-actions>[id$="-pause"]{display:none}
 }
 
 /* The screen header owns live pause. Keep the large start / rematch targets. */
-body.game-screen #arcade:is([data-phase=playing],[data-phase=replay]) #start,
-body.game-screen #arcade #pong-rotate { display:none; }
+body.game-screen #arcade:is([data-phase=playing],[data-phase=replay]) #start { display:none; }
 @media (orientation:portrait) {
  body.game-screen #arcade:is([data-phase=playing],[data-phase=replay]) .start-row { display:none; }
  body.game-screen #arcade .controls-row { padding-bottom:max(12px,env(safe-area-inset-bottom)); }
@@ -228,3 +224,26 @@ body.game-screen #arcade #pong-rotate { display:none; }
 .challenge-link label{display:grid;gap:10px}
 .challenge-link input{width:100%;box-sizing:border-box;min-height:44px}
 .challenge-link button{min-height:44px;margin-top:12px}
+
+/* The entire court is the thumb control. View selection lives in Settings. */
+body.game-screen[data-screen-game=pong] #arcade {padding:0}
+body.game-screen[data-screen-game=pong] #arcade .cabinet {border:0;border-radius:0;box-shadow:none}
+body.game-screen[data-screen-game=pong] #arcade .controls-row,
+body.game-screen[data-screen-game=pong] #arcade:is([data-phase=playing],[data-phase=replay]) .start-row {display:none}
+body.game-screen[data-screen-game=pong] #arcade .start-row {padding:0 8px 5px}
+body.game-screen[data-screen-game=pong] #pong-skills button {display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px}
+body.game-screen[data-screen-game=pong] #pong-skills small {display:none!important}
+body.game-screen #arcade .setup #pong-view-controls {grid-column:1/-1;margin:8px 0;position:static}
+body.game-screen #arcade .setup #pong-view-controls select {grid-area:auto;width:auto;min-height:44px}
+@media (orientation:landscape) and (max-height:550px) {
+ body.game-screen[data-screen-game=pong] #arcade .cabinet {display:grid;grid-template-columns:minmax(0,1fr) clamp(90px,16vw,130px);grid-template-rows:auto minmax(0,1fr)}
+ body.game-screen[data-screen-game=pong] #arcade .screen {grid-area:1/1/3/2}
+ body.game-screen[data-screen-game=pong] #arcade .score-strip {grid-area:1/2;grid-template-columns:1fr;gap:2px;padding:5px 8px}
+ body.game-screen[data-screen-game=pong] #arcade .team {gap:4px;font-size:12px}
+ body.game-screen[data-screen-game=pong] #arcade .team strong {font-size:19px}
+ body.game-screen[data-screen-game=pong] #arcade #timer {text-align:center;font-size:12px}
+ body.game-screen[data-screen-game=pong] #pong-skills {grid-area:2/2;grid-template-columns:1fr;align-content:center;padding:4px}
+}
+@media (pointer:coarse) {
+ #friend-action[data-game=pong] [data-friend-direction] {display:none}
+}

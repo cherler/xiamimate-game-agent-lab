@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import path from 'node:path';
+import {chromium} from './playwright.mjs';
+import {project} from './paths.mjs';
+import {HARBOR_LEVELS} from '../src/harbor-levels.mjs';
+import {decodePlan,delivery,encodePlan,starter} from '../src/harbor.mjs';
+import {projection,screenCell,deliveryProgress} from '../web/harbor-art.mjs';
+import {harborSolutions} from '../test/fixtures/harbor-post-routes.mjs';
+
+const base=process.env.ARENA_URL||'http://127.0.0.1:4841/';
+const out=path.join(project,'.runtime/harbor-chapters');
+const mobile={viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:1};
+const browser=await chromium.launch(),errors=[];
+async function newPlayer(){
+  const page=await browser.newPage(mobile);
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    localStorage.setItem('gameplay-v1:arena-audio-v1',JSON.stringify({enabled:false}));
+    Object.defineProperty(navigator,'share',{configurable:true,value:({url})=>{window.testSharedHarbor=url;return Promise.resolve();}});
+  });
+  await page.clock.install({time:new Date('2026-01-12T00:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-12T00:00:02Z'));
+  return page;
+}
+const byStage=(page,n)=>page.locator('#build[data-level="'+n+'"] .harbor-board').waitFor();
+async function stored(page,key){return page.evaluate(k=>localStorage.getItem('gameplay-v1:'+k),key);}
+const planKey=n=>n===1?'harbor-plan':'harbor-plan-'+n;
+async function tapCell(page,level,tile){
+  const box=await page.locator('.harbor-board').boundingBox();
+  const pt=screenCell(projection(box.width,box.height,level),tile.x,tile.y);
+  await page.touchscreen.tap(box.x+pt.x,box.y+pt.y);
+}
+const stamp=p=>[p.type,p.x,p.y,p.r].join('/');
+function sameParts(a,b){assert.deepEqual(a.map(stamp).sort(),b.map(stamp).sort());}
+async function fitSolution(page,level,target){
+  const starting=starter(level);
+  const same=(p,q)=>stamp(p)===stamp(q);
+  for(const p of starting.filter(p=>!target.some(q=>same(p,q)))){
+    await tapCell(page,level,p);
+    await page.locator('[data-act="remove"]').tap();
+  }
+  for(const piece of target.filter(p=>!starting.some(q=>same(p,q)))){
+    await page.locator('[data-part="'+piece.type+'"]').tap();
+    for(let n=0;n<piece.r;n++)await page.locator('[data-act="turn"]').tap();
+    await tapCell(page,level,piece);
+  }
+  const saved=decodePlan(await stored(page,planKey(level.id)),level);
+  assert.ok(saved);sameParts(saved,target);
+  assert.ok(delivery(saved,level).arrived);
+}
+const viewport=page=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.documentElement.scrollHeight<=innerHeight+1);
+try{
+  await mkdir(out,{recursive:true});
+  const page=await newPlayer();await page.goto(base+'#build');
+  for(const level of HARBOR_LEVELS){
+    await byStage(page,level.id);assert.ok(await viewport(page));
+    assert.equal(await page.locator('.harbor-picker').inputValue(),String(level.id));
+    assert.equal(await page.locator('.harbor-next').isVisible(),false);
+    const target=harborSolutions[level.id-1],route=delivery(target,level);
+    if(level.id===3){
+      await page.locator('.harbor-test').tap();await page.clock.runFor(4500);
+      assert.equal(await page.locator('#build').getAttribute('data-phase'),'building');
+      assert.equal(await page.locator('.harbor-stamps .stamped').count(),0);
+    }
+    if(level.id===7)await page.screenshot({path:path.join(out,'night-start.png')});
+    await fitSolution(page,level,target);
+    await page.locator('.harbor-test').tap();
+    let elapsed=0;
+    if([4,5,7].includes(level.id)){
+      const at=route.warps.length?route.warps[0]+.24:route.path.findIndex(p=>p.x===2&&p.y===2);
+      while(deliveryProgress(route,elapsed/1000)<at)elapsed+=16;
+      elapsed+=32;
+      await page.clock.runFor(elapsed);
+      await page.screenshot({path:path.join(out,'delivery-'+level.id+'.png')});
+    }
+    await page.clock.runFor(Math.max(1200,Math.ceil(950+route.path.length/2.45*1000+(route.stampSteps.length+route.warps.length)*500)-elapsed));
+    assert.equal(await page.locator('#build').getAttribute('data-phase'),'delivered');
+    assert.equal(await page.locator('.harbor-stamps .stamped').count(),level.stamps.length);
+    assert.equal(await stored(page,'harbor-delivered-'+level.id),'1');
+    if(level!==HARBOR_LEVELS.at(-1))await page.locator('.harbor-next').tap();
+    console.log(level.id,level.name,'通过触屏搭建与签收');
+  }
+  assert.equal(await page.locator('.harbor-status').textContent(),'七站全部签收！');
+  assert.ok(await page.locator('.harbor-next').isHidden());
+  await page.locator('.harbor-share').tap();
+  const share=new URL(await page.evaluate(()=>window.testSharedHarbor));
+  assert.equal(new URLSearchParams(share.hash.split('?')[1]).get('level'),'7');
+  const friend=await newPlayer();await friend.goto(base+share.hash);await byStage(friend,7);
+  await friend.locator('.harbor-home').waitFor();await friend.locator('.harbor-test').tap();await friend.clock.runFor(10000);
+  assert.equal(await friend.locator('#build').getAttribute('data-phase'),'delivered');
+  assert.equal(await stored(friend,'harbor-delivered-7'),null);assert.equal(await stored(friend,planKey(7)),null);
+  await friend.locator('.harbor-home').tap();await byStage(friend,1);await friend.close();
+
+  // Compatibility with links sent before levels existed, when the player's current level is now seven.
+  await page.goto(base+'#build?plan='+encodePlan(harborSolutions[0]));await byStage(page,1);
+  await page.locator('.harbor-home').tap();await byStage(page,7);
+  await page.reload();await byStage(page,7);assert.equal(await page.locator('.harbor-picker option').filter({hasText:'✓'}).count(),7);
+  await page.locator('.harbor-picker').selectOption('4');await byStage(page,4);
+  const saved=await stored(page,planKey(4));sameParts(decodePlan(saved,HARBOR_LEVELS[3]),harborSolutions[3]);
+  await page.locator('#screen-menu').tap();await page.locator('[data-act="reset"]').tap();
+  sameParts(decodePlan(await stored(page,planKey(4)),HARBOR_LEVELS[3]),starter(HARBOR_LEVELS[3]));
+  await page.locator('[data-act="undo"]').tap();assert.equal(await stored(page,planKey(4)),saved);
+  await page.setViewportSize({width:320,height:650});await page.clock.runFor(70);assert.ok(await viewport(page));
+  await page.setViewportSize({width:844,height:390});await page.clock.runFor(70);assert.ok(await viewport(page));
+  await page.screenshot({path:path.join(out,'terrace-landscape.png')});
+  await page.goto(base+'#build?level=99&plan=1');await byStage(page,4);
+  assert.ok(await page.locator('.harbor-home').isHidden());assert.equal(await stored(page,planKey(4)),saved);
+  await page.close();assert.deepEqual(errors,[]);
+  console.log('旧图纸、跨浏览器同关图纸、逐关进度、重摆撤销和横竖屏通过');
+}finally{await browser.close();}

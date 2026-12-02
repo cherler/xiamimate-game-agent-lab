@@ -3,14 +3,19 @@
 .harbor-game{width:min(100%,744px);height:min(77dvh,790px);min-height:374px;margin:auto;display:flex;flex-direction:column;overflow:hidden;border:2px solid #456c68;border-radius:15px;background:#e2ede2;color:#274e4b;box-shadow:0 5px 0 #294c5426;font-family:system-ui,"PingFang SC",sans-serif}
 .harbor-game button,.harbor-game a{cursor:pointer;font:inherit;font-size:14px;font-weight:700;white-space:nowrap;touch-action:manipulation}
 .harbor-head{flex:none;display:flex;align-items:center;gap:10px;padding:10px 15px;background:#315956;color:#fff5d5}
-.harbor-head>div{margin-right:auto;display:flex;align-items:baseline;gap:15px}
+.harbor-head>div{margin-right:auto;min-width:0;display:flex;align-items:center;gap:15px}
 .harbor-head h1{font-size:clamp(19px,3vw,26px);margin:0;color:#fff5d6;line-height:1.2}
-.harbor-head b{font-size:13px;color:#e5ebce}.harbor-head b span{color:#efbd7e;padding:0 3px}
+.harbor-picker{min-width:0;max-width:100%;min-height:40px;padding:3px 6px;border:1px solid #90ada1;border-radius:7px;background:#244c49;color:#fff4d4;font:700 14px system-ui,sans-serif;cursor:pointer}
+.harbor-picker option{background:#f7f0da;color:#284e4b}
 .harbor-head button,.harbor-home{border:1px solid #91aca0;padding:7px 11px;min-height:38px;background:#ffffff0e;border-radius:7px;color:#fff3d8;text-decoration:none}
 .harbor-field{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;background:#d7ebe5}
 .harbor-board{display:block;width:100%;flex:1;min-height:0;touch-action:none;cursor:crosshair}
 .harbor-readout{order:-1;display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 12px 0}
-.harbor-status{font-size:13px;font-weight:650;color:#31594f}
+.harbor-status{margin-right:auto;min-width:0;line-height:1.3;font-size:13px;font-weight:650;color:#31594f}
+.harbor-stamps{display:flex;gap:3px;flex:none}
+.harbor-stamps i{display:grid;place-items:center;width:23px;height:23px;line-height:1;border:2px dotted #947649;border-radius:50%;background:#f6eccc;color:#745732;font:750 12px system-ui,sans-serif}
+.harbor-stamps .stamped{border-style:solid;border-color:#397968;background:#397968;color:#fff3c9}
+.harbor-next{display:grid;place-items:center;padding:6px 10px;min-height:40px;color:#fff5d7;background:#365f55;border-radius:7px;text-decoration:none}
 .harbor-test{padding:7px 17px;min-height:40px;border:1px solid #9c5a36;border-radius:8px;background:#f3bd79;box-shadow:0 2px 0 #ac7750;color:#4d3928}
 .harbor-test span{font-size:11px;padding-left:4px}
 .harbor-kit{flex:none;padding:8px 12px 12px;background:#f5e9ce;border-top:2px solid #94ac97}
@@ -18,8 +23,9 @@
 .harbor-tools b{margin-right:auto;color:#67523c;font-size:13px;letter-spacing:.08em}
 .harbor-tools button{border:1px solid #b5aa8b;border-radius:7px;background:#fff5db;color:#5e543c;font-size:13px;min-height:36px;padding:4px 10px}
 .harbor-game button:disabled{opacity:.48;cursor:default}
-.harbor-palette{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
-.harbor-palette button{touch-action:none;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:1px 0 4px;border:1px solid #c7b78f;background:#fff4db;color:#665b42;border-radius:8px;font-size:13px;font-weight:680}
+.harbor-palette{display:grid;grid-template-columns:repeat(var(--kit-cols,6),minmax(0,1fr));gap:5px}
+.harbor-palette button{position:relative;touch-action:none;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:1px 0 4px;border:1px solid #c7b78f;background:#fff4db;color:#665b42;border-radius:8px;font-size:13px;font-weight:680}
+.harbor-stock{position:absolute;top:2px;right:4px;padding:0 2px;background:#fff4dbe6;border-radius:3px;color:#665637;font-size:11px;font-variant-numeric:tabular-nums}
 .harbor-palette button[aria-pressed="true"]{border:2px solid #49796a;box-shadow:inset 0 0 0 1px #fff5d9;background:#d9e7c6;color:#2c5549}
 .harbor-palette canvas{display:block;width:min(100%,48px);height:32px;pointer-events:none}
 .harbor-game :focus-visible{outline:3px solid #417f83;outline-offset:-3px}
@@ -29,6 +35,14 @@ body.game-screen .harbor-game{width:100%;max-width:920px;height:100%;min-height:
 body.game-screen .harbor-head{padding:4px 10px;min-height:40px}
 body.game-screen .harbor-head h1{display:none}
 body.game-screen .harbor-tools button{min-height:42px}
+#build[data-theme="coral"] .harbor-field{background:#f2dfce}
+#build[data-theme="market"] .harbor-field{background:#f6e7ce}
+#build[data-theme="terrace"] .harbor-field{background:#dbe6de}
+#build[data-theme="tide"] .harbor-field{background:#dce3ed}
+#build[data-theme="lagoon"] .harbor-field{background:#dae9e8}
+#build[data-theme="night"] .harbor-field{background:#293e53}
+#build[data-theme="night"] .harbor-status{color:#f7edcf}
+#build[data-theme="night"] .harbor-head{background:#273d4a}
 @media(max-height:530px) and (min-aspect-ratio:6/5){
   .harbor-game{display:grid;grid-template-columns:minmax(0,1fr) minmax(165px,22%);grid-template-rows:auto minmax(0,1fr);min-height:0}
   .harbor-head{grid-column:1/-1;padding:3px 12px}
@@ -38,4 +52,4 @@ body.game-screen .harbor-tools button{min-height:42px}
   .harbor-tools button,body.game-screen .harbor-tools button{padding:2px 5px;min-height:32px;font-size:12px}
   .harbor-palette{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
 }
-@media(max-width:360px){.harbor-kit{padding-inline:6px}.harbor-tools button{padding-inline:7px}}
+@media(max-width:360px){.harbor-kit{padding-inline:6px}.harbor-tools button{padding-inline:7px}.harbor-head{gap:4px}.harbor-head button,.harbor-home{padding-inline:6px}.harbor-picker{font-size:12px}.harbor-readout{margin-inline:7px;gap:4px}.harbor-test{padding-inline:10px}}

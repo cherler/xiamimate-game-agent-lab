@@ -1,6 +1,6 @@
 import {COLS, ROWS, PARTS, starter, inside, fixed, partAt, placementError, delivery, encodePlan, decodePlan, kitTypes, supply, sameCell} from '../src/harbor.mjs';
 import {HARBOR_LEVELS,FIRST_HARBOR,harborLevel} from '../src/harbor-levels.mjs';
-import {projection,pickCell,drawHarbor,partIcon,courierPose,deliveryProgress} from './harbor-art.mjs';
+import {projection,pickCell,drawHarbor,partIcon,courierPose,deliveryProgress,deliveryLights,SIGN_AT,CELEBRATION_END} from './harbor-art.mjs';
 import {localGameStorage} from './storage.mjs';
 import {challengeURL,shareChallenge} from './share-challenge.mjs';
 
@@ -8,7 +8,7 @@ const root=document.getElementById('build'), $=selector=>root.querySelector(sele
 const cue=name=>window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:name}));
 const personal=new Map(),completed=new Set(),reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let level=FIRST_HARBOR,lastPersonal=1,plan,shared,history,active=false,tool,rotation,selected,ghost,drag,keyboard,focusCell;
-let canvas,ctx,view,resize,events,frame,previous,clock,trial,traveler,gap,arrived=false,stamped=0;
+let canvas,ctx,view,resize,events,frame,previous,clock,trial,traveler,gap,receipt,routeReady,stampTime,stamped=0;
 const planKey=id=>id===1?'harbor-plan':'harbor-plan-'+id;
 function read(key){try{return localGameStorage.getItem(key);}catch{return null;}}
 function write(key,value){try{localGameStorage.setItem(key,value);}catch{}}
@@ -26,12 +26,18 @@ function mount(){
   root.innerHTML=`<div class="harbor-game">
     <header class="harbor-head"><div><h1>阿米搭搭乐</h1><select class="harbor-picker" aria-label="选择邮路关卡"></select></div><a class="harbor-home" href="#build" hidden>我的港湾</a><button class="harbor-share">分享图纸</button></header>
     <div class="harbor-field"><canvas class="harbor-board" tabindex="0" aria-label="港湾建造棋盘，方向键选择格子，回车放置，R 旋转，Delete 拆除"></canvas>
-      <div class="harbor-readout"><span class="harbor-status" role="status"></span><span class="harbor-stamps" role="img" hidden></span><button class="harbor-test">试送 <span aria-hidden="true">▶</span></button><a class="harbor-next" hidden>下一关 →</a></div></div>
+      <div class="harbor-readout"><div class="harbor-notice"><small class="harbor-office" aria-hidden="true"></small><span class="harbor-status" role="status"></span></div><span class="harbor-stamps" role="img" hidden></span><button class="harbor-test">试送 <span aria-hidden="true">▶</span></button><a class="harbor-next" hidden>下一关 →</a></div></div>
     <div class="harbor-kit"><div class="harbor-tools"><b>零件盒</b><button data-act="turn">↻ 转向</button><button data-act="remove">拆除</button><button data-act="undo">↶ 撤销</button></div>
       <div class="harbor-palette" aria-label="选择预制件"></div></div></div><aside class="build-settings"><button data-act="reset">恢复本关初始摆法</button><button data-act="clear">收回全部零件</button></aside>`;
   canvas=$('.harbor-board');ctx=canvas.getContext('2d');
+  $('.harbor-office').textContent=level.name;
   const picker=$('.harbor-picker');
-  for(const stop of HARBOR_LEVELS)picker.add(new Option(stop.name,String(stop.id)));
+  let group;
+  for(const stop of HARBOR_LEVELS){
+    const name=stop.chapter||'初航港湾';
+    if(group?.label!==name){group=document.createElement('optgroup');group.label=name;picker.append(group);}
+    group.append(new Option(stop.name,String(stop.id)));
+  }
   picker.value=String(level.id);updatePicker();
   picker.onchange=()=>{location.hash='build?level='+picker.value;};
   const next=harborLevel(level.id+1);
@@ -40,13 +46,15 @@ function mount(){
   level.stamps.forEach((_,i)=>{const badge=document.createElement('i');badge.textContent=i+1;stamps.append(badge);});
   root.dataset.level=level.id;root.dataset.theme=level.theme;
   const tools=kitTypes(level);
+  const shortNames={ferry:'帆船',dial:'转台',viaduct:'拱廊'};
   $('.harbor-palette').style.setProperty('--kit-cols',tools.length);
+  $('.harbor-palette').classList.toggle('many-parts',tools.length>6);
   for(const type of tools){
     const name=PARTS[type];
     const b=document.createElement('button');b.dataset.part=type;b.setAttribute('aria-label',name);
     const icon=document.createElement('canvas');icon.setAttribute('aria-hidden','true');
     const count=document.createElement('small');count.className='harbor-stock';count.hidden=!level.kit;
-    b.append(icon,name,count);$('.harbor-palette').append(b);
+    b.append(icon,shortNames[type]||name,count);$('.harbor-palette').append(b);
     b.onclick=e=>{if(e.detail===0)choose(type);};
   }
   $('[data-act="turn"]').onclick=rotate;
@@ -70,7 +78,10 @@ function mount(){
     if(result==='copied'&&button.isConnected)message('图纸链接已复制');
   };
 }
-function message(text){$('.harbor-status').textContent=text;}
+function message(text){
+  $('.harbor-status').textContent=text;
+  if(receipt&&text!==receipt.label)$('.harbor-notice').classList.remove('signed');
+}
 function stampDisplay(){
   const stamps=$('.harbor-stamps');
   stamps.setAttribute('aria-label','已盖 '+stamped+' / '+level.stamps.length+' 枚邮戳');
@@ -95,9 +106,11 @@ function controls(){
   $('[data-act="reset"]').disabled=!!trial||encodePlan(plan)===encodePlan(level.start);
   $('.harbor-next').hidden=!!trial||shared||!completed.has(level.id)||level===HARBOR_LEVELS.at(-1);
   stampDisplay();
-  const button=$('.harbor-test');button.firstChild.textContent=trial?'停下 ':arrived?'再试送 ':'试送 ';
+  const button=$('.harbor-test');button.firstChild.textContent=trial?'停下 ':receipt?'再试送 ':'试送 ';
   button.querySelector('span').textContent=trial?'■':'▶';
-  root.dataset.phase=trial?'testing':arrived?'delivered':'building';
+  root.dataset.phase=trial?'testing':receipt?'delivered':'building';
+  button.classList.toggle('route-ready',routeReady&&!trial&&!receipt);
+  $('.harbor-notice').classList.toggle('signed',!!receipt&&receipt.age>=SIGN_AT&&$('.harbor-status').textContent===receipt.label);
 }
 function fit(){
   const box=canvas.getBoundingClientRect();if(!box.width||!box.height)return;
@@ -108,22 +121,31 @@ function fit(){
 }
 function paint(){
   if(!active||!view)return;
-  drawHarbor(ctx,canvas.clientWidth,canvas.clientHeight,view,{plan,selected,ghost,gap,traveler,travelClock:reduce.matches?0:clock*14,focus:keyboard?focusCell:null,stamped,arrived});
+  const turns=trial&&stamped&&!reduce.matches?stamped-1+Math.min(1,(clock-stampTime)/.38):stamped;
+  const showSites=!trial&&!receipt&&selected<0&&supply(level,plan,tool)>0?tool:null;
+  drawHarbor(ctx,canvas.clientWidth,canvas.clientHeight,view,{plan,selected,ghost,gap,traveler,travelClock:reduce.matches?0:clock*14,focus:keyboard?focusCell:null,stamped,turns,receipt,quiet:reduce.matches,showSites});
 }
-function resetTrip(){trial=null;arrived=false;traveler=null;gap=null;stamped=0;clock=0;previous=0;cancelAnimationFrame(frame);frame=0;}
+function resetTrip(){trial=null;receipt=null;traveler=null;gap=null;stamped=0;clock=0;previous=0;cancelAnimationFrame(frame);frame=0;}
 function persist(){
   if(shared)return;
   personal.set(level.id,plan);write(planKey(level.id),encodePlan(plan));
 }
-function change(next,index,label){
+function finishEdit(label,fit){
+  const connected=delivery(plan,level).arrived,justConnected=connected&&!routeReady;
+  routeReady=connected;
+  resetTrip();ghost=null;persist();message(justConnected?'邮路接通！':label);controls();paint();
+  if(justConnected||fit)cue(justConnected?'harbor-ready':'harbor-fit');
+}
+function change(next,index,label,fit=false){
   history.push(plan);if(history.length>60)history.shift();plan=next;selected=index;
   if(index>=0){tool=plan[index].type;rotation=plan[index].r;}
-  resetTrip();ghost=null;persist();message(label);controls();paint();
+  finishEdit(label,fit);
 }
 function choose(type){
   if(trial)return;
   tool=type;rotation=0;selected=-1;ghost=null;
-  const hints={bridge:'拱桥跨两格水面',ramp:'石阶高口朝向高台',gate:'潮门落在贝壳底座'};
+  const hints={bridge:'拱桥跨两格水面',ramp:'石阶高口朝向高台',gate:'潮门落在贝壳底座',
+    ferry:'船头对准隔水的系船桩',dial:'每盖一枚章，转台顺时针转 90°',viaduct:'横竖两条路，只有一条在上层'};
   message(hints[type]||PARTS[type]+' · 轻点空地放置');controls();paint();
 }
 function select(index){
@@ -141,18 +163,18 @@ function rotate(){
   for(let step=1;step<4;step++){
     const next={...original,r:(original.r+step)%4};
     if(!placementError(plan,next,selected,level)){
-      change(plan.map((p,i)=>i===selected?next:p),selected,'已转向');cue('harbor-fit');return;
+      change(plan.map((p,i)=>i===selected?next:p),selected,'已转向',true);return;
     }
   }
   message('这里没有转向空间');
 }
 function remove(){
   if(trial||selected<0)return;
-  change(plan.filter((_,i)=>i!==selected),-1,'已收回零件');cue('harbor-fit');
+  change(plan.filter((_,i)=>i!==selected),-1,'已收回零件',true);
 }
 function undo(){
   if(trial||!history.length)return;
-  resetTrip();plan=history.pop();selected=-1;ghost=null;persist();message('已撤销');controls();paint();
+  plan=history.pop();selected=-1;finishEdit('已撤销',false);
 }
 function candidate(tile,index){
   return index<0?{type:tool,r:rotation,...tile}:{...plan[index],...tile};
@@ -166,7 +188,7 @@ function place(tile,index){
   if(index>=0&&p.x===plan[index].x&&p.y===plan[index].y){select(index);return;}
   const next=index<0?[...plan,p]:plan.map((part,i)=>i===index?p:part);
   const selection=index<0&&supply(level,next,p.type)===0?next.length-1:index;
-  change(next,selection,PARTS[p.type]+(index<0?'已放好':'已移位'));cue('harbor-fit');
+  change(next,selection,PARTS[p.type]+(index<0?'已放好':'已移位'),true);
 }
 function cellAt(e){
   const b=canvas.getBoundingClientRect();return pickCell(view,e.clientX-b.left,e.clientY-b.top);
@@ -220,31 +242,52 @@ function up(e){
   if(inside(tile.x,tile.y))place(target,d.source);
 }
 function stopDelivery(){
+  if(receipt){
+    receipt.age=CELEBRATION_END;cancelAnimationFrame(frame);frame=0;controls();paint();return;
+  }
   if(!trial)return;
   resetTrip();message('已回到邮局');controls();paint();
 }
-function step(now){
-  frame=0;if(!active||!trial||document.hidden)return;
-  const dt=previous?Math.min(.20,(now-previous)/1000):0;previous=now;clock+=dt;
+function advanceTrial(){
   const last=trial.path.length-1,progress=deliveryProgress(trial,clock);
   const pose=courierPose(level,plan,trial,progress);
   if(pose.warping&&!traveler?.warping){cue('cast');message('潮门已接通');}
+  if(pose.emerging&&!traveler?.emerging){cue('harbor-tide');message('穿过潮门！');}
+  if(pose.sailing&&!traveler?.sailing){cue('harbor-ferry');message('开船啦！');}
   traveler=pose;
   const marks=trial.stampSteps.filter(n=>n<=progress).length;
-  if(marks>stamped){stamped=marks;stampDisplay();message('第 '+marks+' 枚邮戳已盖');cue('harbor-fit');}
-  if(progress>last+.45){
-    const reason=trial.reason;
-    arrived=trial.arrived;gap=trial.gap;trial=null;
-    if(arrived){
-      markDelivered();
-      message(!shared&&completed.size===HARBOR_LEVELS.length?'七站全部签收！':'签收啦！');
-    }else{
-      const hints={height:'高低口没对齐',mouth:'把潮门开口转向道路',pair:'另一座潮门还没搭好'};
-      message(hints[reason]||(gap?'路断在标记处':'邮路还没接通'));
-    }
-    cue(arrived?'harbor-delivered':'block');controls();
+  if(marks>stamped){
+    stamped=marks;stampTime=clock;stampDisplay();
+    message('第 '+marks+' 枚邮戳已盖');cue(level.kit?.dial?'harbor-clock':'harbor-fit');
   }
-  paint();if(trial)frame=requestAnimationFrame(step);
+  if(progress>last+.45){
+    const trip=trial;
+    gap=trip.gap;trial=null;
+    if(trip.arrived){
+      const first=!shared&&!completed.has(level.id);
+      const grand=first&&completed.size===HARBOR_LEVELS.length-1;
+      const chapterComplete=first&&HARBOR_LEVELS.every(s=>s.chapter!==level.chapter||s===level||completed.has(s.id));
+      const label=grand?'全港签收！':chapterComplete?'全章通邮！':'签收啦！';
+      receipt={lights:deliveryLights(level,plan,trip),age:reduce.matches?CELEBRATION_END:0,grand:chapterComplete,label};
+      markDelivered();
+      message(label);cue(reduce.matches?'harbor-signed':'harbor-delivered');
+    }else{
+      const hints={height:'高低口没对齐',mouth:'把潮门开口转向道路',pair:'另一座潮门还没搭好',ferry:'船头朝向对岸系船桩',dial:'看看盖章前后的转台开口'};
+      message(hints[trip.reason]||(gap?'路断在标记处':'邮路还没接通'));cue('block');
+    }
+    controls();
+  }
+}
+function step(now){
+  frame=0;if(!active||document.hidden)return;
+  const dt=previous?Math.min(.20,(now-previous)/1000):0;previous=now;
+  if(trial){clock+=dt;advanceTrial();}
+  else if(receipt&&receipt.age<CELEBRATION_END){
+    const before=receipt.age;
+    receipt.age=Math.min(CELEBRATION_END,before+dt);
+    if(before<SIGN_AT&&receipt.age>=SIGN_AT){controls();cue('harbor-signed');}
+  }
+  paint();if(trial||(receipt&&receipt.age<CELEBRATION_END))frame=requestAnimationFrame(step);
 }
 function testDelivery(){
   if(trial)return;
@@ -280,7 +323,8 @@ export function openGame(params){
   history=[];tool=level.tool;
   if(supply(level,plan,tool)<=0)tool=kitTypes(level).find(t=>supply(level,plan,t)>0)||level.tool;
   rotation=0;selected=-1;keyboard=false;drag=null;ghost=null;resetTrip();
-  gap=level===FIRST_HARBOR?delivery(plan,level).gap:null;focusCell=gap||{...level.post};
+  const initialRoute=delivery(plan,level);
+  routeReady=initialRoute.arrived;gap=level===FIRST_HARBOR?initialRoute.gap:null;focusCell=gap||{...level.post};
   mount();message(code!==null&&!shared?'图纸无效，已打开自己的港湾':shared?'朋友的港湾 · 可以试送':level===FIRST_HARBOR&&!gap?'港湾就绪':level.hint);controls();
   events=new AbortController();const opts={signal:events.signal};
   root.addEventListener('pointerdown',down,opts);root.addEventListener('pointermove',move,opts);root.addEventListener('pointerup',up,opts);
@@ -288,6 +332,7 @@ export function openGame(params){
   root.addEventListener('pointercancel',cancel,opts);root.addEventListener('lostpointercapture',cancel,opts);
   canvas.addEventListener('pointerleave',()=>{if(!drag){ghost=null;paint();}},opts);
   canvas.addEventListener('keydown',key,opts);window.addEventListener('glimmer-screen-pause',stopDelivery,opts);
+  reduce.addEventListener('change',()=>{if(receipt&&reduce.matches)stopDelivery();else paint();},opts);
   document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelDrag();stopDelivery();}},opts);
   resize=new ResizeObserver(fit);resize.observe(canvas);fit();
 }

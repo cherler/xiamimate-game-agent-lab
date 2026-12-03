@@ -17,6 +17,7 @@ async function newPlayer(){
   page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>{
     localStorage.setItem('gameplay-v1:arena-audio-v1',JSON.stringify({enabled:false}));
+    window.harborCues=[];window.addEventListener('glimmer-effect',e=>window.harborCues.push(e.detail));
     Object.defineProperty(navigator,'share',{configurable:true,value:({url})=>{window.testSharedHarbor=url;return Promise.resolve();}});
   });
   await page.clock.install({time:new Date('2026-01-12T00:00:00Z')});
@@ -64,38 +65,61 @@ try{
       assert.equal(await page.locator('.harbor-stamps .stamped').count(),0);
     }
     if(level.id===7)await page.screenshot({path:path.join(out,'night-start.png')});
+    if(level.id===42){
+      await page.setViewportSize({width:320,height:650});await page.clock.runFor(64);
+      const fits=await page.locator('.harbor-palette button').evaluateAll(buttons=>buttons.every(b=>{
+        const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;
+      }));
+      assert.ok(fits);assert.ok(await viewport(page));
+      await page.setViewportSize(mobile.viewport);await page.clock.runFor(64);
+    }
     await fitSolution(page,level,target);
+    assert.ok(await page.locator('.harbor-test.route-ready').isVisible());
+    assert.ok(await page.locator('.harbor-notice.signed').isHidden());
     await page.locator('.harbor-test').tap();
     let elapsed=0;
-    if([4,5,7].includes(level.id)){
-      const at=route.warps.length?route.warps[0]+.24:route.path.findIndex(p=>p.x===2&&p.y===2);
+    if([4,5,7,8,15,24,42].includes(level.id)){
+      const at=route.sails.length?route.sails[0]+.5:route.warps.length?route.warps[0]+.24:level.id===15?route.stampSteps[0]:route.path.findIndex(p=>p.x===2&&p.y===2);
       while(deliveryProgress(route,elapsed/1000)<at)elapsed+=16;
       elapsed+=32;
       await page.clock.runFor(elapsed);
       await page.screenshot({path:path.join(out,'delivery-'+level.id+'.png')});
     }
-    await page.clock.runFor(Math.max(1200,Math.ceil(950+route.path.length/2.45*1000+(route.stampSteps.length+route.warps.length)*500)-elapsed));
+    let end=elapsed;
+    while(deliveryProgress(route,end/1000)<=route.path.length-1+.45)end+=16;
+    await page.clock.runFor(end+96-elapsed);
     assert.equal(await page.locator('#build').getAttribute('data-phase'),'delivered');
     assert.equal(await page.locator('.harbor-stamps .stamped').count(),level.stamps.length);
     assert.equal(await stored(page,'harbor-delivered-'+level.id),'1');
+    if([1,42].includes(level.id)){
+      const board=page.locator('.harbor-board'),pixels=()=>board.evaluate(el=>el.toDataURL());
+      const before=await pixels();await page.clock.runFor(980);
+      assert.notEqual(await pixels(),before);assert.ok(await page.locator('.harbor-notice.signed').isVisible());
+      assert.ok(await page.evaluate(()=>window.harborCues.includes('harbor-signed')));
+      await page.screenshot({path:path.join(out,'signed-'+level.id+'.png')});
+      await page.clock.runFor(2400);const settled=await pixels();
+      await page.clock.runFor(600);assert.equal(await pixels(),settled);
+    }
     if(level!==HARBOR_LEVELS.at(-1))await page.locator('.harbor-next').tap();
     console.log(level.id,level.name,'通过触屏搭建与签收');
   }
-  assert.equal(await page.locator('.harbor-status').textContent(),'七站全部签收！');
+  const last=HARBOR_LEVELS.at(-1).id;
+  assert.equal(await page.locator('.harbor-status').textContent(),'全港签收！');
   assert.ok(await page.locator('.harbor-next').isHidden());
   await page.locator('.harbor-share').tap();
   const share=new URL(await page.evaluate(()=>window.testSharedHarbor));
-  assert.equal(new URLSearchParams(share.hash.split('?')[1]).get('level'),'7');
-  const friend=await newPlayer();await friend.goto(base+share.hash);await byStage(friend,7);
-  await friend.locator('.harbor-home').waitFor();await friend.locator('.harbor-test').tap();await friend.clock.runFor(10000);
+  assert.equal(new URLSearchParams(share.hash.split('?')[1]).get('level'),String(last));
+  const friend=await newPlayer();await friend.emulateMedia({reducedMotion:'reduce'});await friend.goto(base+share.hash);await byStage(friend,last);
+  await friend.locator('.harbor-home').waitFor();await friend.locator('.harbor-test').tap();await friend.clock.runFor(18000);
   assert.equal(await friend.locator('#build').getAttribute('data-phase'),'delivered');
-  assert.equal(await stored(friend,'harbor-delivered-7'),null);assert.equal(await stored(friend,planKey(7)),null);
+  assert.ok(await friend.locator('.harbor-notice.signed').isVisible());assert.equal(await friend.locator('.harbor-status').textContent(),'签收啦！');
+  assert.equal(await stored(friend,'harbor-delivered-'+last),null);assert.equal(await stored(friend,planKey(last)),null);
   await friend.locator('.harbor-home').tap();await byStage(friend,1);await friend.close();
 
-  // Compatibility with links sent before levels existed, when the player's current level is now seven.
+  // Legacy first-island links must not replace the player's chapter or current level.
   await page.goto(base+'#build?plan='+encodePlan(harborSolutions[0]));await byStage(page,1);
-  await page.locator('.harbor-home').tap();await byStage(page,7);
-  await page.reload();await byStage(page,7);assert.equal(await page.locator('.harbor-picker option').filter({hasText:'✓'}).count(),7);
+  await page.locator('.harbor-home').tap();await byStage(page,last);
+  await page.reload();await byStage(page,last);assert.equal(await page.locator('.harbor-picker option').filter({hasText:'✓'}).count(),last);
   await page.locator('.harbor-picker').selectOption('4');await byStage(page,4);
   const saved=await stored(page,planKey(4));sameParts(decodePlan(saved,HARBOR_LEVELS[3]),harborSolutions[3]);
   await page.locator('#screen-menu').tap();await page.locator('[data-act="reset"]').tap();
@@ -106,6 +130,17 @@ try{
   await page.screenshot({path:path.join(out,'terrace-landscape.png')});
   await page.goto(base+'#build?level=99&plan=1');await byStage(page,4);
   assert.ok(await page.locator('.harbor-home').isHidden());assert.equal(await stored(page,planKey(4)),saved);
-  await page.close();assert.deepEqual(errors,[]);
+  await page.close();
+  const returning=await newPlayer();
+  await returning.addInitScript(plan=>{
+    localStorage.setItem('gameplay-v1:harbor-last-level','7');
+    localStorage.setItem('gameplay-v1:harbor-plan-7',plan);
+    for(let id=1;id<=7;id++)localStorage.setItem('gameplay-v1:harbor-delivered-'+id,'1');
+  },encodePlan(harborSolutions[6]));
+  await returning.goto(base+'#build');await byStage(returning,7);
+  assert.equal(await returning.locator('.harbor-picker option').filter({hasText:'✓'}).count(),7);
+  await returning.locator('.harbor-next').tap();await byStage(returning,8);
+  assert.equal(await stored(returning,'harbor-plan-7'),encodePlan(harborSolutions[6]));
+  await returning.close();assert.deepEqual(errors,[]);
   console.log('旧图纸、跨浏览器同关图纸、逐关进度、重摆撤销和横竖屏通过');
 }finally{await browser.close();}

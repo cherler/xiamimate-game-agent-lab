@@ -1,3 +1,4 @@
+import {HARBOR_ATLAS} from './harbor-atlas.mjs';
 const tile = (x, y) => ({x, y});
 const part = (type, x, y, r = 0) => ({type, x, y, r});
 
@@ -47,7 +48,8 @@ export const HARBOR_LEVELS = [
     post:tile(0,4), pier:tile(4,0), stamps:[tile(1,0),tile(6,2)],
     kit:{bridge:1,bend:3,road:3,ramp:1,gate:2},
     start:[part('road',1,3,1),part('bend',1,4,0),part('gate',4,3),part('road',6,1,0),part('bend',6,0,1)]
-  }
+  },
+  ...HARBOR_ATLAS
 ];
 export const FIRST_HARBOR = HARBOR_LEVELS[0];
 export const harborLevel = value => HARBOR_LEVELS.find(level => String(level.id) === String(value));

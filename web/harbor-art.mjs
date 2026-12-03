@@ -1,8 +1,10 @@
-import {COLS, ROWS, terrainAt, elevation, exitHeight, footprint, openings, directions as dirs} from '../src/harbor.mjs';
+import {COLS, ROWS, terrainAt, elevation, exitHeight, footprint, openings, ferryLanding, sameCell, directions as dirs} from '../src/harbor.mjs';
 import {FIRST_HARBOR} from '../src/harbor-levels.mjs';
 
 const tau=2*Math.PI;
 const RISE=17;
+export const SIGN_AT=.7, CELEBRATION_END=2.85;
+const clamp=n=>Math.max(0,Math.min(1,n));
 const themes={
   harbor:{sky:'#d7ebe5',grid:'#bad9d4',grass:['#b6cc88','#c6d99b','#afc987','#c3d39a'],sea:['#89d0c9','#80c8c4']},
   coral:{sky:'#f2dfce',grid:'#dfc8b2',grass:['#dace9a','#e6d6a5'],sea:['#7dbab9','#88c7c3']},
@@ -60,6 +62,18 @@ function tile(c,v,x,y,theme){
     poly(c,[[cx-15,cy+3],[cx-8,cy-7],[cx-2,cy-9],[cx+5,cy+3],[cx-5,cy+6]],'#7c8885');
     poly(c,[[cx-8,cy-7],[cx-2,cy-9],[cx+5,cy+3],[cx,cy+2]],'#a2aca1');
     poly(c,[[cx+2,cy+6],[cx+8,cy-1],[cx+13,cy],[cx+16,cy+6],[cx+9,cy+8]],'#8e9894');
+  }else if(ground==='f'){
+    poly(c,[[cx-10,cy+2],[cx,cy-3],[cx+10,cy+1],[cx,cy+6]],'#dcbc89','#9b7651',1);
+    for(const dx of [-9,9]){
+      line(c,[[cx+dx,cy+3],[cx+dx,cy-4]],'#765344',3);
+      oval(c,cx+dx,cy-4,2.4,1.3,'#fdf0c0');
+    }
+    line(c,[[cx-9,cy-2],[cx,cy+2],[cx+9,cy-2]],'#b47654',1.7);
+  }else if(ground==='t'){
+    oval(c,cx,cy,14,8,'#97703e');oval(c,cx,cy-1,10,5,'#f2d08b');
+    for(let i=0;i<8;i++)oval(c,cx+11*Math.cos(i*tau/8),cy-1+5.5*Math.sin(i*tau/8),1.5,1.1,'#745a39');
+  }else if(ground==='x'){
+    for(const dx of [-.22,.22])for(const dy of [-.22,.22]){const p=point(v,x+dx,y+dy);oval(c,...p,3.8,2.4,'#82768c');}
   }else if(ground==='o'){
     oval(c,cx,cy,15,8,'#776f86');oval(c,cx,cy-1,12,6,'#f3e2b7');oval(c,cx,cy-1,8,4,'#9f82a6');
     line(c,[[cx-5,cy],[cx,cy-3],[cx+5,cy]],'#ffefcc',1.4);
@@ -165,22 +179,70 @@ function lighthouse(c){
   poly(c,[[-9,-31],[0,-39],[9,-31],[0,-28]],'#b85f4e');oval(c,0,-27,2,2,'#ffdf87');
   poly(c,[[-2,2],[-2,-4],[2,-4],[2,3]],'#576b65');
 }
-function courier(c,x,y,walk){
+function courier(c,x,y,walk,cheer=0){
   c.save();c.translate(x,y);
-  const hop=Math.abs(Math.sin(walk))*2.6;
+  const hop=Math.abs(Math.sin(walk))*2.6+cheer*7;
   oval(c,0,2,9,3,'#4b717650');c.translate(0,-hop);
   line(c,[[-2,-3],[-4+Math.sin(walk)*2,0]],'#914e41',1.6);line(c,[[3,-3],[4-Math.sin(walk)*2,0]],'#914e41',1.6);
   poly(c,[[-5,-6],[-11,-11],[-11,-4],[-6,-3]],'#d46b50');
   oval(c,0,-7,7,5,'#ef9872');oval(c,4,-10,5.3,5.6,'#ffa77e');
   poly(c,[[-5,-9],[-3,-14],[1,-13],[1,-8]],'#e3b353','#906a45',.8);
   line(c,[[5,-14],[8,-19],[12,-19]],'#8f5545',1);line(c,[[3,-14],[4,-19],[7,-22]],'#8f5545',1);
+  if(cheer>0)line(c,[[3,-6],[9,-7-cheer*7],[11,-7-cheer*8]],'#b96448',1.8);
   oval(c,6,-11,1.3,1.55,'#244b4e');c.restore();
 }
 function highlight(c,v,tile,color,fill) {poly(c,corners(v,tile.x,tile.y,RISE*elevation(v.level,tile.x,tile.y)),fill,color,2.8);}
-function boardPiece(c,v,p,lit=false,pulse=0){
+function canvasBoat(c,direction=1){
+  c.save();c.scale(direction,1);
+  oval(c,0,3,12,3,'#51889266');
+  poly(c,[[-14,-3],[14,-4],[9,3],[-8,4]],'#bd7248','#754e40',1.1);
+  line(c,[[-11,-2],[11,-3]],'#ffe2a4',2);
+  line(c,[[-2,-3],[-2,-24]],'#5e6050',1.8);
+  poly(c,[[0,-23],[10,-7],[0,-8]],'#fff0c1','#b98458',.8);
+  poly(c,[[-4,-21],[-11,-8],[-4,-9]],'#df7258');c.restore();
+}
+function sailArrow(c,v,p){
+  const [dx,dy]=dirs[p.r],at=(t,side)=>point(v,p.x+dx*t-dy*side,p.y+dy*t+dx*side);
+  poly(c,[at(.61,0),at(.34,-.13),at(.37,0),at(.34,.13)],'#fff1ac','#427c79',1.3);
+}
+function mechanism(c,v,p,turns){
+  const center=point(v,p.x,p.y),[dx,dy]=dirs[p.r];
+  if(p.type==='ferry'){sailArrow(c,v,p);c.save();c.translate(...center);canvasBoat(c,Math.sign(dx*v.u[0]+dy*v.v[0]));c.restore();return;}
+  if(p.type==='dial'){
+    const angle=(p.r+turns)*Math.PI/2;
+    const exit=(a)=>point(v,p.x+.49*Math.cos(a),p.y+.49*Math.sin(a),2);
+    oval(c,...center,17,10,'#865d3e');oval(c,center[0],center[1]-2,16,9,'#dfb56c');
+    for(const a of [angle,angle+Math.PI/2]){
+      line(c,[center,exit(a)],'#86664c',9);line(c,[center,exit(a)],'#fff0b7',5.5);
+    }
+    const [x,y]=center;
+    c.beginPath();c.ellipse(x,y-2,12,6,0,-2.55,-.5);c.lineWidth=1.4;c.strokeStyle='#875b36';c.stroke();
+    poly(c,[[x+8,y-7],[x+12,y-4],[x+11,y-9]],'#875b36');
+    oval(c,x,y-2,4,2.7,'#487875');return;
+  }
+  arcade(c,v,p);
+}
+function arcade(c,v,p,frontOnly=false){
+  const [dx,dy]=dirs[p.r];
+  const pt=(along,across,z)=>point(v,p.x+dx*along-dy*across,p.y+dy*along+dx*across,z);
+  const front=pt(0,.19,0)[1]>pt(0,-.19,0)[1] ? .19 : -.19;
+  if(!frontOnly){
+    line(c,[pt(0,-.50,0),pt(0,.50,0)],'#82738a',11);line(c,[pt(0,-.50,0),pt(0,.50,0)],'#edd7ba',7);
+  }
+  for(const side of frontOnly?[front]:[-front,front]){
+    c.beginPath();c.moveTo(...pt(-.5,side,1));c.lineTo(...pt(-.5,side,RISE));c.lineTo(...pt(.5,side,RISE));
+    c.lineTo(...pt(.5,side,1));c.lineTo(...pt(.34,side,1));
+    c.bezierCurveTo(...pt(.32,side,RISE-3),...pt(-.32,side,RISE-3),...pt(-.34,side,1));
+    c.closePath();c.fillStyle=side===front?'#bea2a1':'#947d89';c.fill();c.lineWidth=.8;c.strokeStyle='#826e77';c.stroke();
+  }
+  poly(c,[pt(-.51,-.21,RISE),pt(.51,-.21,RISE),pt(.51,.21,RISE),pt(-.51,.21,RISE)],'#efcfab','#907a7c',1.5);
+  for(const s of [-.22,.22])line(c,[pt(-.47,s,RISE+3),pt(.47,s,RISE+3)],'#b88379',2);
+}
+function boardPiece(c,v,p,lit=false,pulse=0,turns=0){
   if(p.type==='bridge'){bridge(c,v,p);return;}
   if(p.type==='ramp'){stairs(c,v,p);return;}
   if(p.type==='gate'){tideGate(c,v,p,lit,pulse);return;}
+  if(['dial','viaduct','ferry'].includes(p.type)){mechanism(c,v,p,turns);return;}
   c.save();c.translate(...point(v,p.x,p.y));
   if(p.type==='booth')booth(c,p.r);else if(p.type==='tree')tree(c,p.r);
   c.restore();
@@ -195,28 +257,114 @@ export function deliveryProgress(trip,elapsed){
       if(time<.44)return step;
       time-=.44;
     }
-    const duration=trip.warps.includes(step) ? .8 : 1/2.45;
+    const a=trip.path[step],b=trip.path[step+1];
+    const duration=trip.warps.includes(step) ? .8 : trip.sails?.includes(step) ? .46*(Math.abs(b.x-a.x)+Math.abs(b.y-a.y)) : 1/2.45;
     if(time<duration)return step+time/duration;
     time-=duration;
   }
   return last+time*2.45;
 }
+function pathLift(level,plan,trip,index){
+  const t=trip.path[index],p=plan.find(piece=>piece.x===t.x&&piece.y===t.y);
+  if(p?.type==='viaduct'){
+    const from=trip.path[index-1]||trip.path[index+1];
+    return RISE*Number((from.x===t.x?1:0)===p.r%2);
+  }
+  if(terrainAt(level,t.x,t.y)==='~')return 7;
+  return p?.type==='ramp'?RISE/2:RISE*elevation(level,t.x,t.y);
+}
 export function courierPose(level,plan,trip,progress){
   const last=trip.path.length-1,at=Math.max(0,Math.min(last,Math.floor(progress)));
   const a=trip.path[at],b=trip.path[Math.min(last,at+1)],mix=Math.max(0,Math.min(1,progress-at));
-  function lift(t){
-    if(terrainAt(level,t.x,t.y)==='~')return 7;
-    if(plan.some(p=>p.type==='ramp'&&p.x===t.x&&p.y===t.y))return RISE/2;
-    return RISE*elevation(level,t.x,t.y);
-  }
+  const sail=trip.sails?.filter(i=>i<=at).at(-1);
+  const sailing=sail===at,moored=sail===undefined?trip.path[trip.sails?.[0]]:trip.path[sail+1];
   if(trip.warps.includes(at)){
     const end=mix<.5?a:b;
-    return {...end,lift:lift(end),size:Math.abs(mix*2-1),warping:true,pulse:Math.sin(Math.PI*mix)};
+    return {...end,lift:0,size:Math.abs(mix*2-1),warping:true,emerging:mix>=.5,pulse:Math.sin(Math.PI*mix),boat:moored};
   }
-  const z=lift(a);
-  return {x:a.x+(b.x-a.x)*mix,y:a.y+(b.y-a.y)*mix,lift:z+(lift(b)-z)*mix,size:1,warping:false};
+  const z=pathLift(level,plan,trip,at),endZ=pathLift(level,plan,trip,Math.min(at+1,last));
+  const x=a.x+(b.x-a.x)*mix,y=a.y+(b.y-a.y)*mix;
+  const near=mix<.34&&z===0?a:mix>.66&&endZ===0?b:null;
+  const under=near&&plan.find(p=>p.type==='viaduct'&&sameCell(p,near));
+  return {x,y,lift:z+(endZ-z)*mix,size:1,warping:false,under,sailing,heading:sailing?[b.x-a.x,b.y-a.y]:null,boat:sailing?{x,y}:moored};
 }
-export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock=0,focus,stamped=0,arrived=false}){
+// The reply travels back over the itinerary that actually earned the receipt.
+export function deliveryLights(level,plan,trip){
+  const stops=[level.post,level.pier,...level.stamps];
+  return trip.path.map((p,i)=>{
+    const z=pathLift(level,plan,trip,i),ground=terrainAt(level,p.x,p.y);
+    return {...p,z,stop:stops.some(t=>sameCell(t,p))||ground==='o'||(ground==='x'&&z===0),
+      jump:trip.warps.includes(i-1),sea:trip.sails?.includes(i-1)};
+  }).reverse();
+}
+function lightRoute(c,v,{age,lights}){
+  const reach=clamp((age-SIGN_AT)/1.35)*(lights.length-1);
+  for(let i=0;i<reach;i++){
+    const a=lights[i],b=lights[i+1];if(a.jump)continue;
+    const [ax,ay]=point(v,a.x,a.y,a.z),[bx,by]=point(v,b.x,b.y,b.z);
+    const start=a.stop ? .29 : 0,end=Math.min(b.stop ? .71 : 1,reach-i);
+    if(end<=start)continue;
+    const along=t=>[ax+(bx-ax)*t,ay+(by-ay)*t];
+    const segment=[along(start),along(end)];
+    if(a.sea)c.setLineDash([2,5]);
+    line(c,segment,a.sea?'#508b89':'#bc833f',a.sea?3.8:4.4);line(c,segment,'#ffeda0',2.4);
+    if(a.sea)c.setLineDash([]);
+    if(end<.99&&reach<i+1)oval(c,...segment[1],4.2,3.2,'#fff9c5');
+  }
+}
+function letter(c,x,y,angle=0){
+  c.save();c.translate(x,y);c.rotate(angle);
+  poly(c,[[-6,-4],[6,-4],[6,4],[-6,4]],'#fff3c6','#915f48',1.1);
+  line(c,[[-5,-3],[0,.5],[5,-3]],'#ad7754',1);oval(c,0,1,1.4,1.3,'#c65e47');c.restore();
+}
+function keeper(c,age){
+  const wave=age<SIGN_AT?0:Math.sin(clamp((age-SIGN_AT)/1.35)*Math.PI*3)**2;
+  c.save();c.translate(15,4);
+  oval(c,0,2,7,2.6,'#526d6754');
+  line(c,[[-3,-2],[-4,1]],'#564e48',2.3);line(c,[[3,-2],[4,1]],'#564e48',2.3);
+  poly(c,[[-4,-12],[4,-12],[7,-2],[-6,-2]],'#397c79','#3e6663',1);
+  line(c,[[4,-9],[8,-10-wave*6]],'#397c79',2.8);
+  oval(c,8,-10-wave*6,1.7,1.7,'#e8ae81');
+  oval(c,0,-16,4.8,5.2,'#f2c497');oval(c,-2,-16,.85,1,'#3d5352');
+  poly(c,[[-7,-19],[-4,-23],[2,-24],[6,-20],[3,-18],[-7,-18]],'#fff4cf','#526a69',1);
+  line(c,[[-4,-12],[1,-10],[3,-13]],'#d87058',1.9);c.restore();
+}
+const flagColors=['#db6854','#448d87','#ecc15f','#7796ad'];
+function salutingBeacon(c,age){
+  if(age<SIGN_AT)return;
+  const t=age-SIGN_AT,rise=clamp(t/.25),fade=Math.sin(Math.PI*clamp(t/1.55));
+  c.save();c.translate(0,-28);
+  if(fade>.01){
+    const ray=c.createRadialGradient(0,0,1,0,0,92);
+    ray.addColorStop(0,'#fff2ad');ray.addColorStop(1,'#ffe8a000');
+    c.save();c.globalAlpha=.6*fade;c.rotate(-.4+.36*clamp(t/1.5));
+    poly(c,[[0,0],[-91,-25],[-90,6]],ray);poly(c,[[0,0],[91,25],[90,-6]],ray);c.restore();
+  }
+  oval(c,0,0,8*rise,8*rise,'#ffedac9c');oval(c,0,0,3.5*rise,3.5*rise,'#fff8c3');
+  c.globalAlpha=rise;
+  line(c,[[-32,13],[-32,-2]],'#85694d',1.5);line(c,[[-32,-2],[-24,1],[-15,2],[-5,-2]],'#886a4e',1);
+  for(let i=0;i<4;i++){
+    const x=-31+6.5*i,y=i===0?-1:1;poly(c,[[x,y],[x+5.5,y+.2],[x+2.8,y+6]],flagColors[i]);
+  }
+  c.restore();
+}
+function handoff(c,receipt){
+  const {age,grand}=receipt,toss=clamp((age-.12)/(SIGN_AT-.12));
+  const cheer=Math.sin(Math.PI*clamp((age-SIGN_AT)/1.0)*2)**2;
+  const x=-17*clamp(age/.27);
+  courier(c,x,4,0,cheer);
+  if(age>=.12)letter(c,x+6+(9-x-6)*toss,-8-26*Math.sin(Math.PI*toss),-.18+.30*toss);
+  if(age<=SIGN_AT||age>=CELEBRATION_END)return;
+  const count=grand?34:23;
+  for(let i=0;i<count;i++){
+    const t=(age-SIGN_AT-(i%4)*.055)/1.60;if(t<=0||t>=1)continue;
+    const fan=-2.79+(i*.618034%1)*2.43,speed=55+(i*19%51);
+    c.save();c.globalAlpha=Math.min(1,(1-t)*3);
+    c.translate(Math.cos(fan)*speed*t,-24+Math.sin(fan)*speed*t+51*t*t);
+    c.rotate(i+4*t);c.fillStyle=flagColors[i%4];c.fillRect(-1.6,-2.6,3.2,5.2);c.restore();
+  }
+}
+export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock=0,focus,stamped=0,turns=stamped,receipt,quiet,showSites}){
   const level=v.level,theme=themes[level.theme];
   c.fillStyle=theme.sky;c.fillRect(0,0,w,h);
   c.lineWidth=1;c.strokeStyle=theme.grid;
@@ -224,10 +372,18 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
   c.save();c.translate(v.ox,v.oy);c.scale(v.s,v.s);c.lineCap='round';c.lineJoin='round';
   const coords=[];for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)coords.push({x,y});
   const depth=p=>point(v,p.x,p.y)[1];
+  const socket={ferry:'f',dial:'t',viaduct:'x',gate:'o'}[showSites];
   coords.sort((a,b)=>depth(a)-depth(b));
   for(const t of coords){
     tile(c,v,t.x,t.y,theme);
     const p=plan.find(p=>p.x===t.x&&p.y===t.y);
+    if(!p&&socket&&terrainAt(level,t.x,t.y)===socket){
+      const ring=corners(v,t.x,t.y);
+      for(let i=0;i<4;i++){
+        const [x,y]=ring[i],arm=j=>[x+(ring[j][0]-x)*.23,y+(ring[j][1]-y)*.23];
+        line(c,[arm((i+3)%4),[x,y],arm((i+1)%4)],'#497d70',2.6);
+      }
+    }
     if(p&&['road','bend','plaza'].includes(p.type)){
       c.save();c.translate(0,-RISE*elevation(level,p.x,p.y));route(c,v,p.x,p.y,p);c.restore();
     }
@@ -239,7 +395,7 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
       const x=end.x+dx,y=end.y+dy;
       const neighbor=plan.find(p=>footprint(p).some(t=>t.x===x&&t.y===y));
       const nextStop=[level.post,level.pier,...level.stamps].some(t=>t.x===x&&t.y===y);
-      if(!nextStop&&(!neighbor||!openings(neighbor).includes((i+2)%4)))continue;
+      if(!nextStop&&(!neighbor||!openings(neighbor,stamped).includes((i+2)%4))&&terrainAt(level,x,y)!=='f')continue;
       const farHeight=neighbor?exitHeight(level,{x,y},neighbor,(i+2)%4):elevation(level,x,y);
       if(farHeight!==elevation(level,end.x,end.y))continue;
       const edge=point(v,end.x+dx*.51,end.y+dy*.51);
@@ -252,24 +408,52 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
   if(focus)highlight(c,v,focus,'#456d89',null);
   if(ghost)for(const t of footprint(ghost.part))highlight(c,v,t,ghost.error?'#b3574b':'#397c6f',ghost.error?'#e694846b':'#eaf6bfae');
   const gatesLit=plan.filter(p=>p.type==='gate').length===2;
-  const objects=[...plan.filter(p=>['bridge','tree','booth','ramp','gate'].includes(p.type)),
+  const objects=[...plan.filter(p=>['bridge','tree','booth','ramp','gate','dial','viaduct','ferry'].includes(p.type)),
     {...level.post,type:'post'},{...level.pier,type:'pier'},...level.stamps.map((p,i)=>({...p,type:'stamp',number:i+1}))];
   objects.sort((a,b)=>depth(a)-depth(b));
   for(const p of objects){
     c.save();c.translate(0,-RISE*elevation(level,p.x,p.y));
     if(['post','pier','stamp'].includes(p.type)){
       c.translate(...point(v,p.x,p.y));
-      if(p.type==='post')booth(c,0,true);
+      if(p.type==='post'){
+        booth(c,0,true);
+        if(receipt&&receipt.age>1.88){
+          const lit=clamp((receipt.age-1.88)/.28);
+          c.save();c.globalAlpha=lit;oval(c,-5,-8,4,2.5,'#ffdb85');
+          line(c,[[12,-33],[20,-29],[25,-28],[31,-30]],'#8d7152',1.1);
+          for(let j=0;j<3;j++){const x=13+j*5,y=-32+Math.min(j,1)*3;poly(c,[[x,y],[x+5,y+1],[x+2,y+6]],flagColors[j]);}
+          c.restore();
+        }
+      }
       else if(p.type==='stamp')stampPost(c,p.number,p.number<=stamped);
-      else{if(arrived)oval(c,0,-28,16,14,'#ffe896a0');lighthouse(c);}
-    }else boardPiece(c,v,p,gatesLit,traveler?.pulse);
+      else lighthouse(c);
+    }else if(p.type==='ferry'){
+      const far=ferryLanding(level,p),boat=traveler?.boat||p,heading=point(v,...dirs[p.r])[0];
+      if(far){
+        c.setLineDash([1,7]);line(c,[point(v,p.x,p.y),point(v,far.x,far.y)],'#e3fbeb',2);c.setLineDash([]);
+      }
+      for(const dock of [p,far].filter(Boolean)){
+        const at=point(v,dock.x,dock.y);line(c,[[at[0]-9,at[1]+2],[at[0]+9,at[1]+2]],'#a3764c',4);
+      }
+      sailArrow(c,v,p);
+      if(!traveler?.sailing){c.translate(...point(v,boat.x,boat.y));canvasBoat(c,Math.sign(heading));}
+    }else boardPiece(c,v,p,gatesLit,quiet?0:traveler?.pulse,turns);
     c.restore();
   }
   // A bridge deck or rising stair can span the courier's drawing order.
   // Keep the traveler visible along the whole walk, including the back edge.
-  if(traveler&&traveler.size>0){
+  if(receipt)lightRoute(c,v,receipt);
+  const pier=level.pier,landing=point(v,pier.x,pier.y,RISE*elevation(level,pier.x,pier.y));
+  c.save();c.translate(...landing);c.scale(v.ox+landing[0]*v.s<w/2?-1:1,1);
+  if(receipt)salutingBeacon(c,receipt.age);
+  keeper(c,receipt?.age??0);
+  if(receipt)handoff(c,receipt);
+  c.restore();
+  if(!receipt&&traveler&&traveler.size>0){
     c.save();c.translate(...point(v,traveler.x,traveler.y,traveler.lift));
-    c.scale(traveler.size,traveler.size);courier(c,0,0,travelClock);c.restore();
+    if(traveler.sailing){canvasBoat(c,Math.sign(point(v,...traveler.heading)[0]));c.translate(3,-3);}
+    c.scale(traveler.size,traveler.size);courier(c,0,0,traveler.sailing?0:travelClock);c.restore();
+    if(traveler.under)arcade(c,v,traveler.under,true);
   }
   if(ghost&&!ghost.error){
     const p=ghost.part;c.save();c.translate(0,-RISE*elevation(level,p.x,p.y));c.globalAlpha=.68;
@@ -288,5 +472,6 @@ export function partIcon(canvas,type,r=0){
   }
   else if(type==='booth')booth(c,r);else if(type==='tree')tree(c,r);
   else if(type==='ramp')stairs(c,v,p);else if(type==='gate')tideGate(c,v,p,true);
+  else if(['dial','viaduct','ferry'].includes(type)){c.translate(0,4);mechanism(c,v,p,0);}
   else{poly(c,corners(v,0,0),'#bdd39a');route(c,v,0,0,p);}
 }

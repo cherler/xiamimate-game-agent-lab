@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HARBOR_LEVELS,harborLevel} from '../src/harbor-levels.mjs';
-import {COLS,ROWS,starter,encodePlan,decodePlan,delivery,placementError,supply} from '../src/harbor.mjs';
+import {COLS,ROWS,starter,encodePlan,decodePlan,delivery,placementError,supply,ferryLanding,sameCell,openings} from '../src/harbor.mjs';
 import {harborSolutions} from './fixtures/harbor-post-routes.mjs';
-import {projection,screenCell,pickCell,courierPose,deliveryProgress} from '../web/harbor-art.mjs';
+import {projection,screenCell,pickCell,courierPose,deliveryProgress,deliveryLights} from '../web/harbor-art.mjs';
 
 for (const level of HARBOR_LEVELS) {
   test(level.name+' starts incomplete and is deliverable with the actual allotment',()=>{
@@ -83,4 +83,56 @@ test('touch targets follow raised terraces and the courier passes through the ga
   assert.equal(deliveryProgress(trip,receiptTime+.1),firstStamp);
   assert.equal(deliveryProgress(trip,receiptTime+.4),firstStamp);
   assert.ok(deliveryProgress(trip,receiptTime+.5)>firstStamp);
+});
+
+test('a straight ferry crossing accepts either berth, carries its passenger and can return for a stamp',()=>{
+  const level=harborLevel(12),plan=harborSolutions[11],boat=plan.find(p=>p.type==='ferry');
+  const far=ferryLanding(level,boat),trip=delivery(plan,level);
+  assert.equal(trip.sails.length,2);assert.deepEqual(trip.warps,[]);
+  const replaceBoat=p=>plan.map(piece=>piece===boat?p:piece);
+  assert.ok(delivery(replaceBoat({...boat,...far,r:(boat.r+2)%4}),level).arrived);
+  const turned={...boat,r:(boat.r+1)%4};
+  assert.equal(ferryLanding(level,turned),null);assert.equal(delivery(replaceBoat(turned),level).arrived,false);
+  for(const i of trip.sails){
+    const a=trip.path[i],b=trip.path[i+1],half=courierPose(level,plan,trip,i+.5);
+    assert.equal(half.sailing,true);assert.equal(half.x,(a.x+b.x)/2);assert.equal(half.y,(a.y+b.y)/2);
+  }
+});
+test('stamping turns the actual junction and its return path by a quarter turn',()=>{
+  const level=harborLevel(15),plan=harborSolutions[14],dial=plan.find(p=>p.type==='dial');
+  const trip=delivery(plan,level),visits=trip.path.flatMap((p,i)=>sameCell(p,dial)?[i]:[]);
+  assert.deepEqual(openings(dial,0),[2,3]);assert.deepEqual(openings(dial,1),[3,0]);
+  assert.equal(visits.length,2);assert.ok(visits[0]<trip.stampSteps[0]&&trip.stampSteps[0]<visits[1]);
+  assert.equal(delivery(plan,{...level,stamps:[]}).arrived,false);
+  assert.equal(delivery(plan.map(p=>p===dial?{...p,r:(p.r+1)%4}:p),level).arrived,false);
+});
+test('the fish market accepts a second construction with a different stamp approach',()=>{
+  const level=harborLevel(11),alternate=[...starter(level),{type:'ferry',x:1,y:2,r:0},
+    {type:'road',x:1,y:3,r:1},{type:'plaza',x:5,y:2,r:0},{type:'road',x:5,y:1,r:1}];
+  assert.deepEqual(decodePlan(encodePlan(alternate),level),alternate);
+  const trip=delivery(alternate,level);
+  assert.ok(trip.arrived);assert.notDeepEqual(trip.path,delivery(harborSolutions[10],level).path);
+});
+test('the two floors cross independently and cannot turn into one another',()=>{
+  const level=harborLevel(24),plan=harborSolutions[23],arc=plan.find(p=>p.type==='viaduct'),trip=delivery(plan,level);
+  const passes=trip.path.flatMap((p,i)=>sameCell(p,arc)?[i]:[]);
+  assert.equal(passes.length,2);assert.deepEqual(passes.map(i=>courierPose(level,plan,trip,i).lift),[17,0]);
+  assert.equal(delivery(plan.map(p=>p===arc?{...p,r:1}:p),level).arrived,false);
+  assert.equal(delivery(plan.filter(p=>p.type!=='ramp'),{...level,stamps:[]}).arrived,false);
+  assert.match(encodePlan(plan),/a/);
+});
+test('each new stop is a distinct puzzle and its featured construction is needed by the reference route',()=>{
+  const atlas=HARBOR_LEVELS.slice(7);
+  assert.equal(atlas.length,35);assert.equal(new Set(atlas.map(l=>l.name)).size,35);
+  assert.equal(new Set(atlas.map(l=>JSON.stringify([l.map,l.post,l.pier,l.stamps]))).size,35);
+  for(const level of atlas){
+    const plan=harborSolutions[level.id-1];
+    for(const type of ['ferry','viaduct','dial','gate','ramp','bridge'].filter(t=>level.kit[t])){
+      assert.equal(delivery(plan.filter(p=>p.type!==type),level).arrived,false,level.name+' '+type);
+    }
+  }
+  const last=HARBOR_LEVELS.at(-1),plan=harborSolutions.at(-1),trip=delivery(plan,last);
+  const lamps=deliveryLights(last,plan,trip);
+  assert.equal(lamps.filter(p=>p.jump).length,1);assert.equal(lamps.filter(p=>p.sea).length,1);
+  assert.ok(sameCell(lamps[0],last.pier)&&sameCell(lamps.at(-1),last.post));
 });

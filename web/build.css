@@ -33,6 +33,12 @@
 .harbor-kit{flex:none;padding:8px 12px 12px;background:#f5e9ce;border-top:2px solid #94ac97}
 .harbor-tools{display:flex;gap:5px;align-items:center;margin-bottom:7px}
 .harbor-tools b{margin-right:auto;color:#67523c;font-size:13px;letter-spacing:.08em}
+.harbor-game .harbor-order-switch{display:inline-flex;align-items:center;min-height:40px;margin-right:auto;padding:2px 5px;color:#765021;font-size:13px;text-underline-offset:3px}
+.harbor-notice .harbor-order-goal{display:block;color:#664b25;font-size:13px;font-weight:750}
+.harbor-order-goal.over-budget{color:#9b443a}
+.harbor-notice.signed .harbor-order-goal{display:none}
+#build[data-service="night"] .harbor-order-goal{color:#ffdc9d}
+#build[data-order="gold"] .harbor-notice.signed{border-color:#9f7729;background-color:#ffe6a2;outline-color:#b18b3e}
 .harbor-tools button{border:1px solid #b5aa8b;border-radius:7px;background:#fff5db;color:#5e543c;font-size:13px;min-height:36px;padding:4px 10px}
 .harbor-game button:disabled{opacity:.48;cursor:default}
 .harbor-palette{display:grid;grid-template-columns:repeat(var(--kit-cols,6),minmax(0,1fr));gap:5px}
@@ -62,6 +68,7 @@ body.game-screen .harbor-tools button{min-height:42px}
   .harbor-kit{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:5px;border-top:none;border-left:2px solid #9fb7a1}
   .harbor-tools{justify-content:center;flex-wrap:wrap;gap:3px;margin:0}.harbor-tools b{display:none}
   .harbor-tools button,body.game-screen .harbor-tools button{padding:2px 5px;min-height:32px;font-size:12px}
+  .harbor-game .harbor-order-switch{justify-content:center;width:100%;min-height:28px;margin:0}
   .harbor-palette{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
 }
 @media(max-width:360px){.harbor-kit{padding-inline:6px}.harbor-tools button{padding-inline:7px}.harbor-head{gap:4px}.harbor-head button,.harbor-home{padding-inline:6px}.harbor-picker{font-size:12px}.harbor-readout{margin-inline:7px;gap:4px}.harbor-test{padding-inline:10px}}

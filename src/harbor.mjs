@@ -48,7 +48,8 @@ export function placementError(plan, part, replacing = -1, level = FIRST_HARBOR)
     if (terrain === '#') return '礁石上无法搭建';
     if ((terrain === 'o') !== (part.type === 'gate')) return part.type === 'gate' ? '潮门要放在贝壳底座' : '这里留给潮门';
     if ((terrain === 'f') !== (part.type === 'ferry')) return part.type === 'ferry' ? '帆船停在系船桩' : '这里是渡口';
-    if ((terrain === 't') !== (part.type === 'dial')) return part.type === 'dial' ? '转台对准齿轮座' : '这里是转台底座';
+    if (part.type==='dial'&&terrain!=='t'&&terrain!=='T') return '转台对准齿轮座';
+    if (terrain==='t'&&part.type!=='dial') return '这里是转台底座';
     if ((terrain === 'x') !== (part.type === 'viaduct')) return part.type === 'viaduct' ? '拱廊放在四角柱基上' : '这里是拱廊柱基';
     if ((terrain === '~') !== (part.type === 'bridge')) return part.type === 'bridge' ? '桥墩要落在水中' : '请放在陆地';
     if (part.type === 'ramp' && elevation(level,x,y)) return '石阶从低处搭起';
@@ -99,7 +100,7 @@ export function exitHeight(level,tile,part,dir) {
 
 // A delivery is a sequence of shortest walks. Resetting the visited set at a
 // stamp lets the courier walk back down a branch to the same junction.
-function walkTo(level,grid,start,target,stamps) {
+function walkTo(level,grid,start,target,stamps,{ferries,gatesOpen}) {
   const {cells,gates,crossings} = grid;
   // The upper and lower passages in an arcade share a footprint, never a junction.
   const visitKey=(tile,dir)=>cellKey(tile.x,tile.y)*3+(cells.get(cellKey(tile.x,tile.y))?.type==='viaduct'?1+dir%2:0);
@@ -114,9 +115,9 @@ function walkTo(level,grid,start,target,stamps) {
       if (!visited.has(key)) {visited.add(key);queue.push([...path,{x:tile.x,y:tile.y}]);}
     }
     const shore=crossings.get(cellKey(end.x,end.y));
-    if(shore)visit(shore);
-    else if(here.type==='ferry')missingFerry={path,gap:end,reason:'ferry'};
-    if (here.type === 'gate') {
+    if(ferries&&shore)visit(shore);
+    else if(ferries&&here.type==='ferry')missingFerry={path,gap:end,reason:'ferry'};
+    if (gatesOpen && here.type === 'gate') {
       const twin = gates.find(p=>p!==here);
       if (twin) visit(twin);
       else {
@@ -144,11 +145,11 @@ function walkTo(level,grid,start,target,stamps) {
   }
   return missingGate || missingFerry || best;
 }
-export function delivery(plan,level=FIRST_HARBOR) {
-  const grid=routeGrid(level,plan), path=[level.post], stampSteps=[], warps=[], sails=[];
+export function delivery(plan,level=FIRST_HARBOR,{start=level.post,destination=level.pier,stamps=level.stamps,initialStamps=0,ferries=true,gatesOpen=true}={}) {
+  const grid=routeGrid(level,plan), path=[start], stampSteps=[], warps=[], sails=[];
   let gap=null,reason=null;
-  for (const stop of [...level.stamps,level.pier]) {
-    const leg=walkTo(level,grid,path.at(-1),stop,stampSteps.length);
+  for (const stop of [...stamps,destination]) {
+    const leg=walkTo(level,grid,path.at(-1),stop,initialStamps+stampSteps.length,{ferries,gatesOpen});
     for (const tile of leg.path.slice(1)) {
       const prev=path.at(-1);
       if (distance(prev,tile)>1) (grid.crossings.has(cellKey(prev.x,prev.y))?sails:warps).push(path.length-1);
@@ -156,7 +157,7 @@ export function delivery(plan,level=FIRST_HARBOR) {
     }
     gap=leg.gap;reason=leg.reason;
     if (reason) break;
-    if (stop!==level.pier) stampSteps.push(path.length-1);
+    if (stop!==destination) stampSteps.push(path.length-1);
   }
   return {arrived:reason===null,path,gap,reason,stampSteps,warps,sails};
 }

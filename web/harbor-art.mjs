@@ -69,7 +69,7 @@ function tile(c,v,x,y,theme){
       oval(c,cx+dx,cy-4,2.4,1.3,'#fdf0c0');
     }
     line(c,[[cx-9,cy-2],[cx,cy+2],[cx+9,cy-2]],'#b47654',1.7);
-  }else if(ground==='t'){
+  }else if(ground==='t'||ground==='T'){
     oval(c,cx,cy,14,8,'#97703e');oval(c,cx,cy-1,10,5,'#f2d08b');
     for(let i=0;i<8;i++)oval(c,cx+11*Math.cos(i*tau/8),cy-1+5.5*Math.sin(i*tau/8),1.5,1.1,'#745a39');
   }else if(ground==='x'){
@@ -179,27 +179,53 @@ function lighthouse(c){
   poly(c,[[-9,-31],[0,-39],[9,-31],[0,-28]],'#b85f4e');oval(c,0,-27,2,2,'#ffdf87');
   poly(c,[[-2,2],[-2,-4],[2,-4],[2,3]],'#576b65');
 }
-function courier(c,x,y,walk,cheer=0){
+function courier(c,x,y,walk,facing,cheer=0){
   c.save();c.translate(x,y);
-  const hop=Math.abs(Math.sin(walk))*2.6+cheer*7;
-  oval(c,0,2,9,3,'#4b717650');c.translate(0,-hop);
-  line(c,[[-2,-3],[-4+Math.sin(walk)*2,0]],'#914e41',1.6);line(c,[[3,-3],[4-Math.sin(walk)*2,0]],'#914e41',1.6);
-  poly(c,[[-5,-6],[-11,-11],[-11,-4],[-6,-3]],'#d46b50');
-  oval(c,0,-7,7,5,'#ef9872');oval(c,4,-10,5.3,5.6,'#ffa77e');
-  poly(c,[[-5,-9],[-3,-14],[1,-13],[1,-8]],'#e3b353','#906a45',.8);
-  line(c,[[5,-14],[8,-19],[12,-19]],'#8f5545',1);line(c,[[3,-14],[4,-19],[7,-22]],'#8f5545',1);
-  if(cheer>0)line(c,[[3,-6],[9,-7-cheer*7],[11,-7-cheer*8]],'#b96448',1.8);
-  oval(c,6,-11,1.3,1.55,'#244b4e');c.restore();
+  // Turn on the ground plane. Gravity, the legs and the satchel stay upright.
+  const length=Math.hypot(...facing),fx=facing[0]/length,fy=facing[1]/length;
+  const pt=(ahead,side,height)=>[fx*ahead-fy*side,fy*ahead+fx*side*.68-height];
+  const nearSide=fx<0?-1:1,stride=Math.sin(walk);
+  oval(c,0,2,8.5,3.2,'#4b717650');
+  c.translate(0,-Math.abs(stride)*2.1-cheer*7);
+  for(const side of [-1,1]){
+    line(c,[pt(0,side*2.5,4),pt(stride*side*2,side*3.6,0)],'#914e41',1.7);
+  }
+  function tail(){
+    const fin=(ahead,side)=>[fx*ahead-fy*side,fy*ahead+fx*side-7.8];
+    poly(c,[fin(-4,0),fin(-10,-3.4),fin(-13,-3.1),fin(-11,0),fin(-13,3.4),fin(-9,3.8),fin(-4,1.8)],'#d46b50','#b56049',.65);
+  }
+  function head(){
+    for(const side of [-1,1]){
+      line(c,[pt(5,side*2,12),pt(8,side*2.5,17),pt(11+side,side*3.8,18)],'#8f5545',1.1);
+    }
+    oval(c,...pt(5,0,9.5),5.3,5.5,'#ffa77e');
+    const eyes=fy>.55?[-1,1]:Math.abs(fx)>.44||fy>=0?[nearSide]:[];
+    for(const side of eyes)oval(c,...pt(7,side*2.45,10.5),1.15,1.4,'#244b4e');
+  }
+  if(fy<0)head();else tail();
+  oval(c,0,-7.4,6.8,5.4,'#ef9872');
+  if(fy<0)tail();
+  const [bx,by]=pt(-2,nearSide*2,9);
+  poly(c,[[bx-3.3,by-3.8],[bx+2.8,by-3.4],[bx+3.2,by+1.9],[bx-3.2,by+2.4]],'#e3b353','#906a45',.8);
+  line(c,[[bx-2.4,by-2.5],[bx,by-.7],[bx+2.1,by-2.3]],'#fff0bb',.9);
+  if(fy>=0)head();
+  if(cheer>0)line(c,[pt(3,nearSide*2,6),pt(8,nearSide*2,7+cheer*7),pt(10,nearSide*2,8+cheer*7)],'#b96448',1.8);
+  c.restore();
 }
 function highlight(c,v,tile,color,fill) {poly(c,corners(v,tile.x,tile.y,RISE*elevation(v.level,tile.x,tile.y)),fill,color,2.8);}
-function canvasBoat(c,direction=1){
+function canvasBoat(c,direction=1,mooredForNight=false){
   c.save();c.scale(direction,1);
   oval(c,0,3,12,3,'#51889266');
   poly(c,[[-14,-3],[14,-4],[9,3],[-8,4]],'#bd7248','#754e40',1.1);
   line(c,[[-11,-2],[11,-3]],'#ffe2a4',2);
   line(c,[[-2,-3],[-2,-24]],'#5e6050',1.8);
-  poly(c,[[0,-23],[10,-7],[0,-8]],'#fff0c1','#b98458',.8);
-  poly(c,[[-4,-21],[-11,-8],[-4,-9]],'#df7258');c.restore();
+  if(mooredForNight){
+    line(c,[[-8,-8],[6,-8]],'#cfbca7',3.3);
+  }else{
+    poly(c,[[0,-23],[10,-7],[0,-8]],'#fff0c1','#b98458',.8);
+    poly(c,[[-4,-21],[-11,-8],[-4,-9]],'#df7258');
+  }
+  c.restore();
 }
 function sailArrow(c,v,p){
   const [dx,dy]=dirs[p.r],at=(t,side)=>point(v,p.x+dx*t-dy*side,p.y+dy*t+dx*side);
@@ -252,11 +278,11 @@ export function deliveryProgress(trip,elapsed){
   let time=elapsed-.22;
   if(time<=0)return 0;
   const last=trip.path.length-1;
-  for(let step=0;step<last;step++){
-    if(trip.stampSteps.includes(step)){
-      if(time<.44)return step;
-      time-=.44;
-    }
+  for(let step=0;step<=last;step++){
+    const dwell=step===trip.turnaround ? .85 : trip.stampSteps.includes(step) ? .44 : 0;
+    if(time<dwell)return step;
+    time-=dwell;
+    if(step===last)break;
     const a=trip.path[step],b=trip.path[step+1];
     const duration=trip.warps.includes(step) ? .8 : trip.sails?.includes(step) ? .46*(Math.abs(b.x-a.x)+Math.abs(b.y-a.y)) : 1/2.45;
     if(time<duration)return step+time/duration;
@@ -273,20 +299,34 @@ function pathLift(level,plan,trip,index){
   if(terrainAt(level,t.x,t.y)==='~')return 7;
   return p?.type==='ramp'?RISE/2:RISE*elevation(level,t.x,t.y);
 }
+function routeHeading(plan,trip,index,mix){
+  const {path,warps,stampSteps}=trip,warping=warps.includes(index);
+  let leg=index;
+  if(warping)leg+=mix<.5?-1:1;
+  else if(index===path.length-1||(!mix&&index>0&&(stampSteps.includes(index)||index===trip.turnaround)))leg--;
+  const from=path[leg],to=path[leg+1];
+  if(from&&to&&!warps.includes(leg))return [Math.sign(to.x-from.x),Math.sign(to.y-from.y)];
+  const tile=path[warping&&mix>=.5?index+1:index];
+  const gate=plan.find(p=>p.type==='gate'&&sameCell(p,tile));
+  if(gate)return dirs[(gate.r+(warping&&mix<.5?2:0))%4];
+  if(trip.gap&&!sameCell(tile,trip.gap))return [Math.sign(trip.gap.x-tile.x),Math.sign(trip.gap.y-tile.y)];
+  return dirs[0];
+}
 export function courierPose(level,plan,trip,progress){
   const last=trip.path.length-1,at=Math.max(0,Math.min(last,Math.floor(progress)));
   const a=trip.path[at],b=trip.path[Math.min(last,at+1)],mix=Math.max(0,Math.min(1,progress-at));
   const sail=trip.sails?.filter(i=>i<=at).at(-1);
   const sailing=sail===at,moored=sail===undefined?trip.path[trip.sails?.[0]]:trip.path[sail+1];
+  const heading=routeHeading(plan,trip,at,mix);
   if(trip.warps.includes(at)){
     const end=mix<.5?a:b;
-    return {...end,lift:0,size:Math.abs(mix*2-1),warping:true,emerging:mix>=.5,pulse:Math.sin(Math.PI*mix),boat:moored};
+    return {...end,lift:0,size:Math.abs(mix*2-1),warping:true,emerging:mix>=.5,pulse:Math.sin(Math.PI*mix),boat:moored,heading};
   }
   const z=pathLift(level,plan,trip,at),endZ=pathLift(level,plan,trip,Math.min(at+1,last));
   const x=a.x+(b.x-a.x)*mix,y=a.y+(b.y-a.y)*mix;
   const near=mix<.34&&z===0?a:mix>.66&&endZ===0?b:null;
   const under=near&&plan.find(p=>p.type==='viaduct'&&sameCell(p,near));
-  return {x,y,lift:z+(endZ-z)*mix,size:1,warping:false,under,sailing,heading:sailing?[b.x-a.x,b.y-a.y]:null,boat:sailing?{x,y}:moored};
+  return {x,y,lift:z+(endZ-z)*mix,size:1,warping:false,under,sailing,heading,boat:sailing?{x,y}:moored};
 }
 // The reply travels back over the itinerary that actually earned the receipt.
 export function deliveryLights(level,plan,trip){
@@ -352,7 +392,7 @@ function handoff(c,receipt){
   const {age,grand}=receipt,toss=clamp((age-.12)/(SIGN_AT-.12));
   const cheer=Math.sin(Math.PI*clamp((age-SIGN_AT)/1.0)*2)**2;
   const x=-17*clamp(age/.27);
-  courier(c,x,4,0,cheer);
+  courier(c,x,4,0,[1,0],cheer);
   if(age>=.12)letter(c,x+6+(9-x-6)*toss,-8-26*Math.sin(Math.PI*toss),-.18+.30*toss);
   if(age<=SIGN_AT||age>=CELEBRATION_END)return;
   const count=grand?34:23;
@@ -364,8 +404,8 @@ function handoff(c,receipt){
     c.rotate(i+4*t);c.fillStyle=flagColors[i%4];c.fillRect(-1.6,-2.6,3.2,5.2);c.restore();
   }
 }
-export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock=0,focus,stamped=0,turns=stamped,receipt,quiet,showSites}){
-  const level=v.level,theme=themes[level.theme];
+export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock=0,focus,stamped=0,turns=stamped,receipt,quiet,showSites,service='normal'}){
+  const level=v.level,theme=themes[service==='night'?'night':level.theme];
   c.fillStyle=theme.sky;c.fillRect(0,0,w,h);
   c.lineWidth=1;c.strokeStyle=theme.grid;
   for(let x=14;x<w;x+=28)for(let y=14;y<h;y+=28){c.beginPath();c.moveTo(x-1.6,y);c.lineTo(x+1.6,y);c.stroke();}
@@ -377,7 +417,8 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
   for(const t of coords){
     tile(c,v,t.x,t.y,theme);
     const p=plan.find(p=>p.x===t.x&&p.y===t.y);
-    if(!p&&socket&&terrainAt(level,t.x,t.y)===socket){
+    const ground=terrainAt(level,t.x,t.y);
+    if(socket&&ground.toLowerCase()===socket&&(!p||ground==='T')){
       const ring=corners(v,t.x,t.y);
       for(let i=0;i<4;i++){
         const [x,y]=ring[i],arm=j=>[x+(ring[j][0]-x)*.23,y+(ring[j][1]-y)*.23];
@@ -407,7 +448,7 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
   if(selected>=0)for(const t of footprint(plan[selected]))highlight(c,v,t,'#406f72','#fff6bd55');
   if(focus)highlight(c,v,focus,'#456d89',null);
   if(ghost)for(const t of footprint(ghost.part))highlight(c,v,t,ghost.error?'#b3574b':'#397c6f',ghost.error?'#e694846b':'#eaf6bfae');
-  const gatesLit=plan.filter(p=>p.type==='gate').length===2;
+  const gatesLit=service!=='day'&&plan.filter(p=>p.type==='gate').length===2;
   const objects=[...plan.filter(p=>['bridge','tree','booth','ramp','gate','dial','viaduct','ferry'].includes(p.type)),
     {...level.post,type:'post'},{...level.pier,type:'pier'},...level.stamps.map((p,i)=>({...p,type:'stamp',number:i+1}))];
   objects.sort((a,b)=>depth(a)-depth(b));
@@ -429,30 +470,37 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
       else lighthouse(c);
     }else if(p.type==='ferry'){
       const far=ferryLanding(level,p),boat=traveler?.boat||p,heading=point(v,...dirs[p.r])[0];
-      if(far){
+      if(far&&service!=='night'){
         c.setLineDash([1,7]);line(c,[point(v,p.x,p.y),point(v,far.x,far.y)],'#e3fbeb',2);c.setLineDash([]);
       }
       for(const dock of [p,far].filter(Boolean)){
         const at=point(v,dock.x,dock.y);line(c,[[at[0]-9,at[1]+2],[at[0]+9,at[1]+2]],'#a3764c',4);
       }
-      sailArrow(c,v,p);
-      if(!traveler?.sailing){c.translate(...point(v,boat.x,boat.y));canvasBoat(c,Math.sign(heading));}
+      if(service!=='night')sailArrow(c,v,p);
+      if(!traveler?.sailing){c.translate(...point(v,boat.x,boat.y));canvasBoat(c,Math.sign(heading),service==='night');}
     }else boardPiece(c,v,p,gatesLit,quiet?0:traveler?.pulse,turns);
     c.restore();
   }
   // A bridge deck or rising stair can span the courier's drawing order.
   // Keep the traveler visible along the whole walk, including the back edge.
   if(receipt)lightRoute(c,v,receipt);
-  const pier=level.pier,landing=point(v,pier.x,pier.y,RISE*elevation(level,pier.x,pier.y));
+  const pier=level.pier,dock=service==='night'?level.post:pier;
+  if(receipt){
+    const tower=point(v,pier.x,pier.y,RISE*elevation(level,pier.x,pier.y));
+    c.save();c.translate(...tower);c.scale(v.ox+tower[0]*v.s<w/2?-1:1,1);salutingBeacon(c,receipt.age);c.restore();
+  }
+  const landing=point(v,dock.x,dock.y,RISE*elevation(level,dock.x,dock.y));
   c.save();c.translate(...landing);c.scale(v.ox+landing[0]*v.s<w/2?-1:1,1);
-  if(receipt)salutingBeacon(c,receipt.age);
   keeper(c,receipt?.age??0);
   if(receipt)handoff(c,receipt);
   c.restore();
   if(!receipt&&traveler&&traveler.size>0){
     c.save();c.translate(...point(v,traveler.x,traveler.y,traveler.lift));
-    if(traveler.sailing){canvasBoat(c,Math.sign(point(v,...traveler.heading)[0]));c.translate(3,-3);}
-    c.scale(traveler.size,traveler.size);courier(c,0,0,traveler.sailing?0:travelClock);c.restore();
+    const facing=point(v,...traveler.heading);
+    if(traveler.sailing){const bow=Math.sign(facing[0]);canvasBoat(c,bow);c.translate(3*bow,-3);}
+    c.scale(traveler.size,traveler.size);courier(c,0,0,traveler.sailing?0:travelClock,facing);
+    if(service==='night'&&sameCell(traveler,level.pier))letter(c,6,-24,.12);
+    c.restore();
     if(traveler.under)arcade(c,v,traveler.under,true);
   }
   if(ghost&&!ghost.error){

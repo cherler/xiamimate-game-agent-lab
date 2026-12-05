@@ -1,0 +1,1 @@
+import{d as c}from"./chunk-LA6FOBZI.js";c();function i(e,t,n=!1){let r=(t.clientX-e.left)/e.width,o=(t.clientY-e.top)/e.height;return n?{x:o,y:1-r}:{x:r,y:o}}function l(e,t,n=!1){return n?{x:t,y:-e}:{x:e,y:t}}function a(e){return!!e.closest("body.screen-rotated")}export{i as a,l as b,a as c};

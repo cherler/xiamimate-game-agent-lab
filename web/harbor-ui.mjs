@@ -1,5 +1,5 @@
 import {COLS, ROWS, PARTS, starter, inside, fixed, partAt, placementError, delivery, encodePlan, decodePlan, kitTypes, supply, sameCell,harborServices} from '../src/harbor.mjs';
-import {HARBOR_LEVELS,FIRST_HARBOR,harborLevel,firstEdition,teachesConnection} from '../src/harbor-levels.mjs';
+import {HARBOR_LEVELS,FIRST_HARBOR,harborLevel,firstEdition,teachesConnection,hasRouteTools} from '../src/harbor-levels.mjs';
 import {commissions,commissionBoard,mailTrip} from '../src/harbor-commissions.mjs';
 import {projection,pickCell,drawHarbor,partIcon,courierPose,deliveryProgress,deliveryLights,SIGN_AT,CELEBRATION_END} from './harbor-art.mjs';
 import {localGameStorage} from './storage.mjs';
@@ -59,12 +59,13 @@ function mount(){
   const goal=$('.harbor-order-goal');goal.hidden=!level.order;
   if(level.order)goal.title=level.hint;
   const stamps=$('.harbor-stamps');stamps.hidden=!level.stamps.length;
-  const canPreview=level.edition===2&&(level.kit.dial||level.timetable);
+  const canPreview=hasRouteTools(level)&&(level.kit.dial||level.timetable);
   if(canPreview){stamps.classList.add('can-preview');stamps.setAttribute('role','group');}
   level.stamps.forEach((_,i)=>{
     const number=i+1,badge=document.createElement(canPreview?'button':'i');badge.textContent=number;
     if(canPreview){
-      badge.type='button';badge.title=badge.ariaLabel='预看第 '+number+' 枚章后的机关';
+      const ride=level.via?.[i],ticket=ride==='ferry'?'乘渡船盖章，':ride==='gate'?'经潮门盖章，':'';
+      badge.type='button';badge.title=badge.ariaLabel=ticket+'预看第 '+number+' 枚章后的机关';
       badge.onclick=()=>previewStamp(number);
     }
     stamps.append(badge);
@@ -134,10 +135,12 @@ function stampDisplay(){
 }
 function serviceChange(mark){
   const schedule=level.timetable;
-  if(schedule?.ferryUntil===mark)return '渡船收帆';
-  if(schedule?.ferryFrom===mark)return '渡船开航';
-  if(schedule?.gateFrom===mark)return '潮门开启';
-  return level.kit?.dial?'转台换向':'';
+  const changes=[];
+  if(schedule?.ferryUntil===mark)changes.push('渡船收帆');
+  if(schedule?.ferryFrom===mark)changes.push('渡船开航');
+  if(schedule?.gateFrom===mark)changes.push('潮门开启');
+  if(level.kit?.dial&&!changes.length)changes.push('转台换向');
+  return changes.join(' · ');
 }
 function previewStamp(mark){
   if(trial||receipt)return;
@@ -164,7 +167,7 @@ function controls(){
     const chosen=b.dataset.part===tool,icon=b.querySelector('canvas');
     const r=((chosen?rotation:0)+(b.dataset.part==='dial'?previewMark:0))%4;
     const left=supply(level,plan,b.dataset.part);
-    const onBoard=level.edition===2&&left===0&&level.kit[b.dataset.part]>0;
+    const onBoard=hasRouteTools(level)&&left===0&&level.kit[b.dataset.part]>0;
     b.setAttribute('aria-pressed',String(chosen));b.disabled=!!trial||left<=0&&!onBoard;
     if(level.kit){
       b.querySelector('.harbor-stock').textContent=onBoard?'移':'×'+left;
@@ -197,7 +200,7 @@ function paint(){
   const stateMarks=previewMark||stamped;
   const turns=trial&&stamped&&!reduce.matches?stamped-1+Math.min(1,(clock-stampTime)/.38):stateMarks;
   const choosing=selected<0&&supply(level,plan,tool)>0;
-  const moving=(level.edition===2||level.order?.dialSeats)&&selected>=0;
+  const moving=(hasRouteTools(level)||level.order?.dialSeats)&&selected>=0;
   const showSites=!trial&&!receipt&&(choosing||moving)?tool:null;
   drawHarbor(ctx,canvas.clientWidth,canvas.clientHeight,view,{plan,selected,ghost,gap,traveler,travelClock:reduce.matches?0:clock*14,focus:keyboard?focusCell:null,stamped,turns,receipt,quiet:reduce.matches,showSites,service:root.dataset.service,services:harborServices(level,stateMarks),previewMark,failedTrip});
 }
@@ -225,7 +228,7 @@ function choose(type){
   message(hints[type]||PARTS[type]+' · 轻点空地放置');controls();paint();
 }
 function pickStock(type){
-  if(level.edition===2&&supply(level,plan,type)===0){
+  if(hasRouteTools(level)&&supply(level,plan,type)===0){
     // Once a crate is empty, it becomes a handle for moving its installed pieces.
     const first=plan.findIndex(p=>p.type===type);
     const next=selected>=0&&plan[selected].type===type?plan.findIndex((p,i)=>i>selected&&p.type===type):first;
@@ -348,7 +351,7 @@ function advanceTrial(){
   const marks=trial.stampSteps.filter(n=>n<=progress).length;
   if(marks>stamped){
     stamped=marks;stampTime=clock;stampDisplay();
-    const change=level.edition===2&&serviceChange(marks);
+    const change=hasRouteTools(level)&&serviceChange(marks);
     message('第 '+marks+' 枚邮戳已盖'+(change?' · '+change:''));cue(level.kit?.dial?'harbor-clock':'harbor-fit');
   }
   if(progress>last+.45){
@@ -363,10 +366,11 @@ function advanceTrial(){
       markDelivered();
       message(label);cue(reduce.matches?'harbor-signed':'harbor-delivered');
     }else{
-      if(level.edition===2)failedTrip=trip;
+      if(hasRouteTools(level))failedTrip=trip;
       const hints={height:'高低口没对齐',mouth:'把潮门开口转向道路',pair:'另一座潮门还没搭好',ferry:'船头朝向对岸系船桩',
         ferryEnded:'渡船已收帆',ferryWaiting:'渡船还没开航',gateWaiting:'潮门还未开启',missingStamp:'灯塔还缺第 '+(stamped+1)+' 枚邮戳',
-        dial:'看看盖章前后的转台开口',missedDial:'两次盖章前都要经过转台',missedFerry:'去程需要乘渡船',missedGate:'回信要经过潮门'};
+        dial:'看看盖章前后的转台开口',needFerryLeg:'这一程需要乘渡船',needGateLeg:'这一程需要穿潮门',
+        missedDial:'两次盖章前都要经过转台',missedFerry:'去程需要乘渡船',missedGate:'回信要经过潮门'};
       const problem=hints[trip.reason]||(gap?'路断在标记处':'邮路还没接通');
       message(trip.reason==='budget'?'信已送达 · 再省 '+trip.over+' 件':returning?'回信受阻 · '+problem:problem);cue('block');
     }

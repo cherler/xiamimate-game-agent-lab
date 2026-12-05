@@ -1,4 +1,4 @@
-import {HARBOR_ATLAS,FIRST_EDITION_ATLAS} from './harbor-atlas.mjs';
+import {HARBOR_ATLAS,FIRST_EDITION_ATLAS,OUTER_ATLAS} from './harbor-atlas.mjs';
 const tile = (x, y) => ({x, y});
 const part = (type, x, y, r = 0) => ({type, x, y, r});
 
@@ -49,10 +49,11 @@ export const HARBOR_LEVELS = [
     kit:{bridge:1,bend:3,road:3,ramp:1,gate:2},
     start:[part('road',1,3,1),part('bend',1,4,0),part('gate',4,3),part('road',6,1,0),part('bend',6,0,1)]
   },
-  ...HARBOR_ATLAS
+  ...HARBOR_ATLAS,...OUTER_ATLAS
 ];
 export const FIRST_HARBOR = HARBOR_LEVELS[0];
 export const harborLevel = value => HARBOR_LEVELS.find(level => String(level.id) === String(value));
 export const firstEdition = level => level.edition===2?FIRST_EDITION_ATLAS.find(stop=>stop.id===level.id):level;
 // Keep immediate feedback when a mechanism is introduced. Later stops are solved by following the actual mail.
 export const teachesConnection = level => !level.order&&(level.id<=8||level.id===15||level.id===22);
+export const hasRouteTools = level => level.edition===2||level.routePuzzle===true;

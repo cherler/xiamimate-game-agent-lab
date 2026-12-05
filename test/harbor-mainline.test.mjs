@@ -88,7 +88,7 @@ test('the bridge on the wrong strait loses the first sailing, and the final two 
   assert.ok(b.sails[0]<b.stampSteps[0]&&b.stampSteps[1]<b.warps[0]);
 });
 test('old signed blueprints still deliver on the exact board they were drawn for',()=>{
-  for(const current of HARBOR_LEVELS){
+  for(const current of HARBOR_LEVELS.slice(0,firstEditionSolutions.length)){
     const l=firstEdition(current),p=firstEditionSolutions[current.id-1];
     assert.deepEqual(decodePlan(encodePlan(p),l),p);assert.ok(delivery(p,l).arrived);
   }

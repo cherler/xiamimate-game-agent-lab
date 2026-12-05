@@ -91,7 +91,7 @@ try{
     assert.equal(await page.locator('#build').getAttribute('data-phase'),'delivered');
     assert.equal(await page.locator('.harbor-stamps .stamped').count(),level.stamps.length);
     assert.equal(await stored(page,'harbor-delivered-'+level.id),'1');
-    if([1,42].includes(level.id)){
+    if([1,42,100].includes(level.id)){
       const board=page.locator('.harbor-board'),pixels=()=>board.evaluate(el=>el.toDataURL());
       const before=await pixels();await page.clock.runFor(980);
       assert.notEqual(await pixels(),before);assert.ok(await page.locator('.harbor-notice.signed').isVisible());
@@ -109,7 +109,7 @@ try{
   await page.locator('.harbor-share').tap();
   const share=new URL(await page.evaluate(()=>window.testSharedHarbor));
   assert.equal(new URLSearchParams(share.hash.split('?')[1]).get('level'),String(last));
-  assert.equal(new URLSearchParams(share.hash.split('?')[1]).get('v'),'2');
+  assert.equal(new URLSearchParams(share.hash.split('?')[1]).get('v'),harborLevel(last).edition?String(harborLevel(last).edition):null);
   const friend=await newPlayer();await friend.emulateMedia({reducedMotion:'reduce'});await friend.goto(base+share.hash);await byStage(friend,last);
   await friend.locator('.harbor-home').waitFor();await friend.locator('.harbor-test').tap();await friend.clock.runFor(18000);
   assert.equal(await friend.locator('#build').getAttribute('data-phase'),'delivered');
@@ -129,7 +129,7 @@ try{
   await page.setViewportSize({width:320,height:650});await page.clock.runFor(70);assert.ok(await viewport(page));
   await page.setViewportSize({width:844,height:390});await page.clock.runFor(70);assert.ok(await viewport(page));
   await page.screenshot({path:path.join(out,'terrace-landscape.png')});
-  await page.goto(base+'#build?level=99&plan=1');await byStage(page,4);
+  await page.goto(base+'#build?level='+(last+1)+'&plan=1');await byStage(page,4);
   assert.ok(await page.locator('.harbor-home').isHidden());assert.equal(await stored(page,planKey(4)),saved);
   await page.close();
   const returning=await newPlayer();

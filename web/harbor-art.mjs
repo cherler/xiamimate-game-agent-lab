@@ -148,6 +148,17 @@ function stampPost(c,n,marked){
   oval(c,0,-20,11,11,'#8b674d');oval(c,0,-21,9.4,9.4,marked?'#426f65':'#ffe4a5');
   c.fillStyle=marked?'#fff4d7':'#755336';c.font='bold 13px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(marked?'✓':String(n),0,-20);
 }
+function routeTicket(c,ride){
+  c.save();c.translate(13,-12);
+  const ink=ride==='ferry'?'#25655f':'#785372';
+  c.fillStyle='#fff1bf';c.strokeStyle=ink;c.lineWidth=1.8;
+  c.beginPath();c.roundRect(-8,-9,16,17,3);c.fill();c.stroke();
+  if(ride==='ferry'){
+    poly(c,[[-5,2],[5,2],[2,5],[-3,5]],ink);
+    poly(c,[[-4,0],[1,-6],[1,0]],ink);
+  }else line(c,[[-4,4],[-4,-2],[0,-6],[4,-2],[4,4]],ink,2.5);
+  c.restore();
+}
 function booth(c,r=0,post=false){
   c.save();c.scale(r%2?-1:1,1);
   oval(c,1,3,16,5,'#617e6750');
@@ -495,6 +506,8 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
       }
       else if(p.type==='stamp')stampPost(c,p.number,p.number<=stamped);
       else lighthouse(c);
+      const ride=p.type==='post'?null:level.via?.[p.type==='pier'?level.stamps.length:p.number-1];
+      if(ride)routeTicket(c,ride);
     }else if(p.type==='ferry'){
       const far=ferryLanding(level,p),boat=traveler?.boat||p,heading=point(v,...dirs[p.r])[0];
       if(far&&ferriesOpen){

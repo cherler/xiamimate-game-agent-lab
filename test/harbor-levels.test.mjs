@@ -122,7 +122,7 @@ test('the two floors cross independently and cannot turn into one another',()=>{
   assert.match(encodePlan(plan),/a/);
 });
 test('each new stop is a distinct puzzle and its featured construction is needed by the reference route',()=>{
-  const atlas=HARBOR_LEVELS.slice(7);
+  const atlas=HARBOR_LEVELS.slice(7,42);
   assert.equal(atlas.length,35);assert.equal(new Set(atlas.map(l=>l.name)).size,35);
   assert.equal(new Set(atlas.map(l=>JSON.stringify([l.map,l.post,l.pier,l.stamps]))).size,35);
   for(const level of atlas){
@@ -131,7 +131,7 @@ test('each new stop is a distinct puzzle and its featured construction is needed
       assert.equal(delivery(plan.filter(p=>p.type!==type),level).arrived,false,level.name+' '+type);
     }
   }
-  const last=HARBOR_LEVELS.at(-1),plan=harborSolutions.at(-1),trip=delivery(plan,last);
+  const last=harborLevel(42),plan=harborSolutions[41],trip=delivery(plan,last);
   const lamps=deliveryLights(last,plan,trip);
   assert.equal(lamps.filter(p=>p.jump).length,1);assert.equal(lamps.filter(p=>p.sea).length,1);
   assert.ok(sameCell(lamps[0],last.pier)&&sameCell(lamps.at(-1),last.post));

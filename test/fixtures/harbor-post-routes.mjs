@@ -1,5 +1,6 @@
 import {starter} from '../../src/harbor.mjs';
 import {FIRST_EDITION_ATLAS,atlasPieces} from '../../src/harbor-atlas.mjs';
+import {outerPlans} from './harbor-outer-plans.mjs';
 import {atlasFinishes} from './harbor-atlas-finishes.mjs';
 
 const piece = (type,x,y,r=0) => ({type,x,y,r});
@@ -26,7 +27,7 @@ const newConstructions={
   35:{ferry:'210',dial:'523 541',bend:'013 621',road:'110 631 531 440'},
   36:{ferry:'310',bridge:'130',bend:'033 332',road:'011 021 631'}
 };
-export const harborSolutions=firstEditionSolutions.map((plan,i)=>newConstructions[i+1]?atlasPieces(newConstructions[i+1]):plan);
+export const harborSolutions=firstEditionSolutions.map((plan,i)=>newConstructions[i+1]?atlasPieces(newConstructions[i+1]):plan).concat(outerPlans.map(atlasPieces));
 export const otherCoastRoutes={
   10:atlasPieces({ferry:'432',bend:'443 133 101',road:'540 121 111'}),
   25:atlasPieces({viaduct:'330',ramp:'540',plaza:'630',bend:'033 642 343',road:'130 230 430 530 440 321 311'}),

@@ -1,4 +1,5 @@
 import {revisedRoutes} from './harbor-routes.mjs';
+import {outerChapters,ticketedLegs} from './harbor-outer-islands.mjs';
 
 // Ports use xy and built pieces use xyr (east, south, west, north).
 // f = ferry berth, t = clock socket, x = arcade foundation, o = tide gate.
@@ -103,3 +104,15 @@ export const HARBOR_ATLAS=FIRST_EDITION_ATLAS.map(base=>{
   return {...base,edition:2,post,pier,map:route.map||base.map,stamps:route.stamps?route.stamps.split(' ').map(tile):base.stamps,
     kit,tool:Object.keys(kit)[0],hint:route.hint,timetable:route.timetable,start:atlasPieces(route.built)};
 });
+
+// Keep campaign IDs stable for saved drawings and links. New chapters follow the original 42.
+let nextIsland=43;
+export const OUTER_ATLAS=outerChapters.flatMap(([chapter,theme,hint,charts])=>
+  charts.map(([name,ports,map,kit,built,timetable])=>{
+    const [post,pier,...stamps]=ports.split(' ').map(tile);
+    const id=nextIsland++,via=ticketedLegs[id];
+    const itinerary=via?.flatMap((ride,i)=>ride?[(i===stamps.length?'灯塔':(i+1)+'号邮戳')+(ride==='ferry'?'搭船':'走潮门')]:[]).join(' · ');
+    return {id,name,chapter,theme,hint:itinerary||hint,post,pier,stamps,map,kit,timetable,via,
+      routePuzzle:true,tool:Object.keys(kit)[0],start:atlasPieces(built)};
+  })
+);

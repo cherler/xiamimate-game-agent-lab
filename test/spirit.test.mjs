@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advance,aimAt,cancelCast,charge,createEncounter,readJournal,releaseCast,setArenaSize,spiritPosition,startCast} from '../src/spirit.mjs';
+import {advance,aimAt,beacons,cancelCast,charge,createEncounter,freezeSeconds,nextUndiscovered,readJournal,releaseCast,setArenaSize,spiritPosition,startCast} from '../src/spirit.mjs';
 import {handPose,previewPoint,SpellHand} from '../src/spirit-gesture.mjs';
 
 function charged(g,spell,point=spiritPosition(g)){
@@ -58,4 +58,43 @@ test('张开的手识别与画面裁切、镜像使用相同坐标',()=>{
   pts[4]={x:.18,y:.57};assert.ok(handPose(pts,640,480).open);
   assert.equal(handPose(pts.slice(1)),null);assert.deepEqual(previewPoint({x:.75,y:.5},640,480,480,360),{x:.25,y:.5});
   assert.ok(previewPoint({x:.75,y:.5},640,480,360,720).x<0);
+});
+
+test('旧图鉴接续第一个未探索海湾，集齐后可以再访',()=>{
+  assert.equal(nextUndiscovered(readJournal('[0,1]')),2);
+  assert.equal(nextUndiscovered(readJournal('[0,1,2,3]')),0);
+  assert.equal(nextUndiscovered(readJournal('[2]')),0);
+});
+function releaseOnTarget(g,spell){
+  charged(g,spell);aimAt(g,spiritPosition(g));return releaseCast(g);
+}
+test('追浪需要命中凝霜，解冻从原地平滑恢复，凝霜可重试',()=>{
+  const g=createEncounter(2);setArenaSize(g,400,730);
+  assert.equal(releaseOnTarget(g,'gravity'),'slipped');
+  charged(g,'frost',{x:.99,y:.03});assert.equal(releaseCast(g),'iceMiss');
+  assert.equal(releaseOnTarget(g,'frost'),'frozen');const pos=spiritPosition(g);
+  assert.equal(g.spell,'gravity');advance(g,freezeSeconds-.02);assert.deepEqual(spiritPosition(g),pos);
+  assert.equal(advance(g,.03),'thaw');const moved=spiritPosition(g);
+  assert.ok(Math.abs(pos.x-moved.x)<.004);assert.notDeepEqual(pos,moved);assert.equal(g.spell,'frost');
+  assert.equal(releaseOnTarget(g,'gravity'),'slipped');
+  assert.equal(releaseOnTarget(g,'frost'),'frozen');assert.equal(releaseOnTarget(g,'gravity'),'capture');
+});
+test('必须在一次施法中从亮灯牵到暗灯，解除雷印后才可以冰冻与捕捉',()=>{
+  const g=createEncounter(3);setArenaSize(g,1000,600);const [source,receiver]=beacons(g);
+  assert.equal(releaseOnTarget(g,'frost'),'sealed');assert.equal(releaseOnTarget(g,'gravity'),'sealed');
+  for(const end of [source,receiver]){charged(g,'arc',end);assert.equal(releaseCast(g),'unlinked');}
+  assert.ok(g.sealed);charged(g,'arc',receiver);aimAt(g,source);assert.equal(releaseCast(g),'unlinked');
+  charged(g,'arc',source);cancelCast(g);charged(g,'arc',receiver);assert.equal(releaseCast(g),'unlinked');
+  charged(g,'arc',source);aimAt(g,receiver);assert.equal(releaseCast(g),'linked');assert.equal(g.spell,'frost');
+  assert.equal(releaseOnTarget(g,'gravity'),'slipped');
+  assert.equal(releaseOnTarget(g,'frost'),'frozen');assert.equal(releaseOnTarget(g,'gravity'),'capture');
+});
+test('食指和双指只在相应海湾启用，张掌使用最后一帧有效的瞄准位置',()=>{
+  for(const [shape,spell] of [[{one:true},'arc'],[{two:true},'frost']]){
+    const gesture=new SpellHand(),point={x:.24,y:.42},pose={...open,...shape,open:false,other:0,fork:point,finger:point};
+    hold(gesture,open,0);gesture.sample(pose,100,['gravity']);assert.equal(gesture.sample(pose,180,['gravity']).kind,'aim');
+    gesture.sample(pose,200,[spell]);assert.equal(gesture.sample(pose,280,[spell]).kind,'start');
+    const next={x:.75,y:.50};gesture.sample({...pose,finger:next,fork:next},350,[spell]);
+    assert.deepEqual(hold(gesture,open,400),{kind:'release',point:next,spell});
+  }
 });

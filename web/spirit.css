@@ -41,7 +41,8 @@
 #spirit-journal header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 #spirit-journal h2{margin:0;font-size:23px}
 #spirit-log-close{background:transparent;border:0;font-size:26px;min-width:42px;min-height:42px}
-.spirit-pages{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.spirit-pages article{display:grid;justify-items:center;gap:4px;color:#fff0d4;padding-block:6px 12px}
+.spirit-pages{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.spirit-pages button{background:#324e48;border:1px solid #d7b68177;border-radius:10px;display:grid;justify-items:center;gap:4px;color:#fff0d4;padding-block:6px 12px}
+.spirit-pages button:disabled{background:transparent;border-color:transparent;cursor:default}
 .spirit-pages canvas{width:clamp(65px,22vw,98px);height:auto}
 .spirit-settings{display:none}
 body.game-screen #spirit:not([hidden]){flex:1;min-height:0;display:flex}
@@ -54,3 +55,9 @@ body.game-screen .spirit-field{height:100%;min-height:0;max-width:none;border:0;
 .spirit-controls{display:grid;justify-items:end;gap:5px;max-width:62%}
 #spirit-camera-status{max-width:100%;padding:4px 9px;border-radius:8px;background:#243936ea;color:#fff1d4;font:600 12px/1.35 system-ui;text-align:right}
 #spirit[data-camera=live][data-hand=true] #spirit-camera-status{border-left:3px solid #9ce5c4}
+
+.spirit-spells [data-spell=frost] i{color:#a8ebff}
+.spirit-spells [data-spell=frost][aria-pressed=true]{background:#366579;border-color:#afddeb}
+.spirit-spells [data-spell=arc] i{color:#ebc1ff}
+.spirit-spells [data-spell=arc][aria-pressed=true]{background:#62496c;border-color:#e1b9ec}
+@media(max-width:540px){#spirit[data-encounter="4"] .spirit-spells button{gap:4px;padding-inline:9px}}

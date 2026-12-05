@@ -15,6 +15,11 @@ function tone(context, bus, at, wave, startHz, endHz, duration, volume) {
 }
 
 const cues = {
+  'spirit-chill':   [[0,'sine',466,932,.23,.075],[.12,'triangle',1175,1568,.24,.06]],
+  'spirit-frozen':  [[0,'triangle',988,1568,.09,.09],[.07,'sine',1397,1397,.32,.08],[.12,'sine',1865,1865,.42,.055]],
+  'spirit-thaw':    [[0,'sine',988,392,.28,.065]],
+  'spirit-spark':   [[0,'triangle',165,350,.20,.09],[.13,'sine',660,805,.14,.07]],
+  'spirit-linked':  [[0,'triangle',130,67,.11,.12],[.06,'sine',523,523,.17,.11],[.22,'sine',784,784,.25,.12]],
   'spirit-gather':  [[0,'sine',137,237,.39,.12],[.10,'triangle',339,455,.31,.07]],
   'spirit-ignite':  [[0,'triangle',130,258,.32,.11],[.15,'sine',320,510,.21,.08]],
   'spirit-ready':   [[0,'sine',659,784,.17,.09]],

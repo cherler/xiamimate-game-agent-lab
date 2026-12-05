@@ -23,6 +23,31 @@ async function fire(p,x=.5,y=.565,ms=630,touch){
   if(touch){await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
   else await p.mouse.up();
 }
+// Find the moving creature by its visible body color, just before releasing the spell.
+async function followSpirit(p,body){
+  const canvas=p.locator('#spirit-field'),box=await canvas.boundingBox();
+  await p.mouse.move(box.x+box.width*.18,box.y+box.height*.36);await p.mouse.down();
+  await p.waitForTimeout(640);
+  const pos=await canvas.evaluate((c,color)=>{
+    const {width:w,height:h}=c,pixels=c.getContext('2d').getImageData(0,0,w,h).data;
+    let count=0,xSum=0,ySum=0;
+    for(let y=Math.floor(h*.35);y<h*.75;y+=2)for(let x=0;x<w;x+=2){
+      const i=4*(y*w+x);
+      if(!color.every((v,k)=>Math.abs(pixels[i+k]-v)<4))continue;
+      count++;xSum+=x;ySum+=y;
+    }
+    if(count<4)throw Error('小灵在场地中不可见');
+    return {x:xSum/count/w,y:ySum/count/h};
+  },body);
+  await p.mouse.move(box.x+pos.x*box.width,box.y+pos.y*box.height);await p.mouse.up();
+  return pos;
+}
+async function connectLamps(p){
+  const b=await p.locator('#spirit-field').boundingBox(),u=Math.min(b.width,b.height);
+  const x=b.x+b.width*.5,y=b.y+b.height*.565;
+  await p.mouse.move(x-.247*u,y+.057*u);await p.mouse.down();await p.waitForTimeout(620);
+  await p.mouse.move(x+.247*u,y-.061*u,{steps:8});await p.mouse.up();
+}
 try{
   const p=await browser.newPage({viewport:{width:1200,height:840}});watch(p);await p.goto(url);await ready(p);
   assert.ok(!requests.some(u=>/\/packs\/|hand-landmarker|vision_wasm|hand-worker|spirit-vision-|spirit-camera-/.test(u)));
@@ -30,13 +55,28 @@ try{
   await fire(p,.5,.565,12);await p.locator('#spirit-hint').filter({hasText:'蓄'}).waitFor();
   await fire(p,.18,.38);await p.locator('#spirit-hint').filter({hasText:'擦肩'}).waitFor();
   await p.waitForTimeout(800);await fire(p);await p.getByRole('button',{name:'前往藤巢'}).waitFor();
-  assert.equal(await p.locator('#spirit-count').innerText(),'1/2');await p.locator('#spirit-next').click();
+  assert.equal(await p.locator('#spirit-count').innerText(),'1/4');await p.locator('#spirit-next').click();
   await p.locator('[data-spell=gravity]').click();await fire(p);await p.locator('#spirit-hint').filter({hasText:'藤蔓缠住'}).waitFor();
   await p.locator('[data-spell=ember]').click();await fire(p);
   await p.locator('#spirit[data-covered=false][data-spell=gravity]').waitFor();
-  await fire(p);await p.getByRole('button',{name:'重访石湾'}).waitFor();
-  assert.equal(await p.locator('#spirit-count').innerText(),'2/2');await p.reload();await ready(p);
-  await p.locator('#spirit-log').click();assert.match(await p.locator('#spirit-journal').innerText(),/苔团/);assert.match(await p.locator('#spirit-journal').innerText(),/灯穗/);await p.locator('#spirit-log-close').click();
+  await fire(p);await p.getByRole('button',{name:'前往浅滩'}).waitFor();
+  assert.equal(await p.locator('#spirit-count').innerText(),'2/4');await p.reload();await ready(p);
+  await p.locator('#spirit[data-encounter="3"]').waitFor();
+  await p.locator('button[data-spell=gravity]').click();await followSpirit(p,[101,143,166]);
+  await p.locator('#spirit-hint').filter({hasText:'先用凝霜'}).waitFor();
+  await p.locator('button[data-spell=frost]').click();const fish=await followSpirit(p,[101,143,166]);
+  await p.locator('#spirit[data-frozen=true][data-spell=gravity]').waitFor();await fire(p,fish.x,fish.y);
+  await p.getByRole('button',{name:'前往灯礁'}).click();await p.locator('#spirit[data-sealed=true]').waitFor();
+  await fire(p,.72,.53);await p.locator('#spirit-hint').filter({hasText:'从亮灯'}).waitFor();
+  await connectLamps(p);await p.locator('#spirit[data-sealed=false][data-spell=frost]').waitFor();
+  await p.locator('.spirit-field').screenshot({path:path.join(output,'beacons.png')});
+  const moth=await followSpirit(p,[138,117,159]);await p.locator('#spirit[data-frozen=true]').waitFor();
+  await fire(p,moth.x,moth.y);await p.getByRole('button',{name:'重访石湾'}).waitFor();
+  assert.equal(await p.locator('#spirit-count').innerText(),'4/4');await p.reload();await ready(p);
+  await p.locator('#spirit-log').click();
+  for(const name of ['苔团','灯穗','汐翎','弦铃'])assert.match(await p.locator('#spirit-journal').innerText(),new RegExp(name));
+  await p.getByRole('button',{name:'重访回潮浅滩'}).click();await p.locator('#spirit[data-encounter="3"]').waitFor();
+  await p.locator('#spirit-log').click();await p.getByRole('button',{name:'重访潮痕石湾'}).click();
   await p.locator('#spirit-field').focus();await p.keyboard.down('Space');await p.waitForTimeout(620);await p.keyboard.up('Space');
   await p.locator('#spirit-result').waitFor();await p.close();
 
@@ -72,5 +112,5 @@ try{
     assert.equal(await camera.evaluate(()=>window.testTrack.readyState),'ended');await context.close();
     console.log('录像帧经真实摄像头接口、模型与镜像坐标识别到手，离场后摄像头已释放');
   }
-  assert.deepEqual(errors,[]);console.log('桌面、触屏拖动、键盘、空放、破藤、图鉴、拒绝摄像头、离线版通过');
+  assert.deepEqual(errors,[]);console.log('桌面、触屏拖动、键盘、空放、破藤、凝霜、连灯、旧进度续关与四灵图鉴、拒绝摄像头、离线版通过');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

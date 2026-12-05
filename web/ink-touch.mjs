@@ -10,9 +10,15 @@ export function bindInkControls({canvas, movePad, aimPad, diveButton, enabled, m
       aimAt(screenFraction(canvas.getBoundingClientRect(), e, rotatedScreen(canvas)));
       return;
     }
-    const delta = screenDelta(e.clientX-finger.x, e.clientY-finger.y, finger.rotated);
-    const distance = Math.hypot(delta.x,delta.y);
-    const strength = Math.min(1, Math.max(0, (distance-3)/(finger.radius-3)));
+    const px=e.clientX-finger.x, py=e.clientY-finger.y;
+    const delta = screenDelta(px,py,finger.rotated);
+    const distance = Math.hypot(px,py);
+    // Let the neutral point follow a long drag. Backtracking never needs the whole screen.
+    if(distance>finger.radius){
+      finger.x=e.clientX-px*finger.radius/distance;
+      finger.y=e.clientY-py*finger.radius/distance;
+    }
+    const strength = Math.min(1, Math.max(0, (distance-2)/(finger.radius*.82-2)));
     const x = distance ? delta.x/distance*strength : 0;
     const y = distance ? delta.y/distance*strength : 0;
     finger.pad.querySelector('i').style.transform = `translate(${x*finger.radius}px,${y*finger.radius}px)`;
@@ -46,7 +52,7 @@ export function bindInkControls({canvas, movePad, aimPad, diveButton, enabled, m
     else if (diveButton.contains(e.target)) type = 'dive';
     else if (e.target === canvas) {
       const f = screenFraction(canvas.getBoundingClientRect(),e,rotatedScreen(canvas));
-      floating = e.pointerType === 'touch' && f.x < .48 && f.y > .48;
+      floating = e.pointerType === 'touch' && f.x < .48 && f.y > .34;
       type = floating ? 'move' : 'point';
     } else return;
     const role = type === 'point' ? 'aim' : type;
@@ -56,11 +62,12 @@ export function bindInkControls({canvas, movePad, aimPad, diveButton, enabled, m
       const pad = type === 'move' ? movePad : aimPad;
       const bounds = pad.getBoundingClientRect();
       const cx = bounds.left+bounds.width/2, cy = bounds.top+bounds.height/2;
-      if (floating) {
+      const relative=floating||e.pointerType==='touch'||e.pointerType==='pen';
+      if (relative) {
         const shift = screenDelta(e.clientX-cx,e.clientY-cy,finger.rotated);
         pad.style.transform = `translate(${shift.x}px,${shift.y}px)`;
       }
-      Object.assign(finger,{pad,x:floating?e.clientX:cx,y:floating?e.clientY:cy,radius:Math.min(24,pad.clientWidth*.28)});
+      Object.assign(finger,{pad,x:relative?e.clientX:cx,y:relative?e.clientY:cy,radius:Math.min(24,pad.clientWidth*.28)});
       pad.dataset.held = 'true';
     }
     fingers.set(e.pointerId,finger);
@@ -70,10 +77,17 @@ export function bindInkControls({canvas, movePad, aimPad, diveButton, enabled, m
     if (type === 'dive') { diveButton.setAttribute('aria-pressed','true'); dive(true); }
     update(e,finger);
   };
+  // Browsers that expose raw samples can update the thumb before the coalesced pointermove.
+  if('onpointerrawupdate' in field)field.onpointerrawupdate=e=>{
+    const finger=fingers.get(e.pointerId);
+    if(!enabled()||!finger)return;
+    finger.rawAt=e.timeStamp;
+    update(e,finger);
+  };
   field.onpointermove = e => {
     if (!enabled()) return;
     const finger = fingers.get(e.pointerId);
-    if (finger) update(e,finger);
+    if (finger) {if(finger.rawAt===undefined||e.timeStamp>finger.rawAt)update(e,finger);}
     else if (e.target === canvas && e.pointerType === 'mouse' && ![...fingers.values()].some(p=>p.role==='aim')) {
       aimAt(screenFraction(canvas.getBoundingClientRect(),e,rotatedScreen(canvas)));
     }

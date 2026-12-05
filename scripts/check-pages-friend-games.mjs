@@ -110,7 +110,9 @@ async function action(host,guest,code,game) {
   const start=(await read(host)).players[4];
   const ctrl=await guest.locator('#friend-move').boundingBox();
   const touch=await guest.context().newCDPSession(guest);
-  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:ctrl.x+ctrl.width/2,y:ctrl.y+ctrl.height*.85}]});
+  const center={x:ctrl.x+ctrl.width/2,y:ctrl.y+ctrl.height/2};
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[center]});
+  await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:center.x,y:center.y+28}]});
   const field=await guest.locator(board).boundingBox(), rotated=field.height>field.width*1.15;
   await host.waitForFunction(({start,rotated})=>{
    const p=JSON.parse(document.querySelector('#friend-action-canvas').dataset.state).players[4];

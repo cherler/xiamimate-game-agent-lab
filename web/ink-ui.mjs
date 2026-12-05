@@ -1,6 +1,6 @@
-import {INK_RULES as R,INK_MAPS,beginInk,advanceInk,sealInk,replayInk,playbackInk,upgradeInkMatch,groundAt} from '../src/ink.mjs';
+import {INK_RULES as R,INK_MAPS,beginInk,advanceInk,sealInk,replayInk,playbackInk,upgradeInkMatch,groundAt,normalizeInkInput} from '../src/ink.mjs';
 import {createInkMatchFeedback} from './ink-match-feedback.mjs';
-import {createInkRenderer,inkWorldPoint,inkScreenVector} from './ink-board.mjs';
+import {createInkRenderer,inkPointerAngle,inkScreenVector} from './ink-board.mjs';
 import {bindInkControls} from './ink-touch.mjs';
 import {localGameStorage as storage} from './storage.mjs';
 const SAVE='glimmer-ink-save',$=id=>document.getElementById(id);
@@ -35,7 +35,7 @@ function mount(){
  refreshControlLabels();
  matchFeedback.close();matchFeedback=createInkMatchFeedback(0);
  const board=$('ink-board');
- renderer=createInkRenderer(board);
+ renderer=createInkRenderer(board,0,{replay:!!watch,refresh:draw});
  resizeWatch?.disconnect();
  resizeWatch=new ResizeObserver(()=>{if(active&&!running)draw();});
  resizeWatch.observe(board);
@@ -55,7 +55,8 @@ function syncInkFlow() {
   window.dispatchEvent(new CustomEvent('glimmer-ink-flow', {detail:next}));
 }
 window.addEventListener('glimmer-sound', e => {soundEnabled = e.detail; syncInkFlow();});
-function draw(){if(!renderer)return;syncInkFlow();renderer.draw(state(),previous,Math.min(1,acc/R.dt),aim);const p=state().players[0],c=$('ink-board');Object.assign(c.dataset,{tick:state().tick,phase:state().winner!==null||replayDone?'finished':running?'running':'paused',map:state().map,player:JSON.stringify({x:p.x,y:p.y,hp:p.hp,ink:p.ink,swimming:p.swimming,respawn:p.respawn,angle:p.angle,refilling:!!p.refilling}),jets:state().jets?.filter(Boolean).length??0,spraying:!!state().jets?.[0],auto:automatic(),scores:JSON.stringify(state().scores),shots:state().shots?.length??0,turn:renderer.view.turn});}
+function draw(){if(!renderer)return;syncInkFlow();const motion=running&&!watch&&renderer.view?normalizeInkInput(input(false)):null;
+ renderer.draw(state(),previous,Math.min(1,acc/R.dt),aim,undefined,motion,aimPoint);const p=state().players[0],c=$('ink-board');Object.assign(c.dataset,{tick:state().tick,phase:state().winner!==null||replayDone?'finished':running?'running':'paused',map:state().map,player:JSON.stringify({x:p.x,y:p.y,hp:p.hp,ink:p.ink,swimming:p.swimming,respawn:p.respawn,angle:p.angle,refilling:!!p.refilling}),jets:state().jets?.filter(Boolean).length??0,spraying:!!state().jets?.[0],auto:automatic(),scores:JSON.stringify(state().scores),shots:state().shots?.length??0,turn:renderer.view.turn});}
 function hud(){if(!active||!$('ink-time'))return;const s=state(),p=s.players[0],left=Math.ceil((5400-s.tick)/30),pct=s.scores.map(n=>(n/s.total*100).toFixed(1)),resultPct=s.scores.map(n=>(n/s.total*100).toFixed(2));$('ink-time').textContent=Math.floor(left/60).toString().padStart(2,'0')+':'+(left%60).toString().padStart(2,'0');$('ink-time').classList.toggle('urgent',left<=30);for(let n=0;n<2;n++){$('ink-score'+n).textContent=pct[n]+'%';$('ink-fill'+n).style.width=pct[n]+'%';}$('ink-hp').style.width=p.hp+'%';$('ink-ammo').style.width=p.ink+'%';$('ink-ammo').style.background=p.refilling?'#b7ffe8':p.ink<20?'#ffad75':'#53dfca';$('ink-dive').classList.toggle('ink-low',!p.respawn&&p.ink<23);
  const dead=!!p.respawn,finished=s.winner!==null||replayDone,status=finished?'finished':!running?'paused':dead?'dead':'playing',key=[status,!!watch,s.winner,s.tick===0].join(':');
  const label=running?'暂停':s.tick?'继续':'开始';if($('ink-pause').textContent!==label)$('ink-pause').textContent=label;
@@ -77,7 +78,7 @@ function hud(){if(!active||!$('ink-time'))return;const s=state(),p=s.players[0],
  const lead=matchFeedback.update(s,running&&!finished);
  const g=groundAt(s,p.x,p.y),msg=watch?'回放':!running||dead||finished?'':lead|| (p.swimming?'潜行 · 补墨':p.refilling?'细流回墨':p.ink<8?'墨量低':g>0&&g!==p.team+1?'敌方墨水 · 减速':left<=10?String(left):left===30?'最后 30 秒':'');if($('ink-toast').textContent!==msg)$('ink-toast').textContent=msg;
 }
-function input() {
+function input(consume=true) {
   let {x, y} = move;
   if(keys.has('KeyA') || keys.has('ArrowLeft')) x--;
   if(keys.has('KeyD') || keys.has('ArrowRight')) x++;
@@ -86,14 +87,13 @@ function input() {
   const world = inkScreenVector(renderer.view, x, y);
   const player = state().players[0];
   if (aimPoint) {
-    const dx = aimPoint.x-player.x, dy = aimPoint.y-player.y;
-    if (Math.hypot(dx, dy) > 4) aim = Math.atan2(dy, dx);
+    aim=inkPointerAngle(renderer.view,aimPoint,player,aim);
   } else if (automatic() && !touchAim && !pendingShot && (world.x || world.y)) {
     aim = Math.atan2(world.y, world.x);
   }
   const dive = diving || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('Space');
   const spray = automatic() || firing || pendingShot;
-  pendingShot = false;
+  if(consume) pendingShot = false;
   return {...world, angle: aim ?? player.angle, fire:spray && !dive, dive};
 }
 function frame(now) {
@@ -131,11 +131,9 @@ function bindInput() {
     enabled:() => active && running && !watch,
     move(x,y) { move = {x,y}; },
     aimAt(f) {
-      aimPoint = f && inkWorldPoint(renderer.view, f.x*canvas.clientWidth, f.y*canvas.clientHeight);
-      if (aimPoint) {
-        const p = state().players[0];
-        if (Math.hypot(aimPoint.x-p.x,aimPoint.y-p.y)>4) aim=Math.atan2(aimPoint.y-p.y,aimPoint.x-p.x);
-      } else touchAim=false;
+      aimPoint=f;
+      if(f)aim=inkPointerAngle(renderer.view,f,state().players[0],aim);
+      else touchAim=false;
     },
     aimAlong(x,y) {
       const world = inkScreenVector(renderer.view,x,y);

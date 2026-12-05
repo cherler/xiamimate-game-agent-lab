@@ -4,7 +4,7 @@ import {draw} from './board.mjs';
 import {bindPongDrag} from './pong-drag.mjs';
 import {bindInkControls} from './ink-touch.mjs';
 import {createInkMatchFeedback} from './ink-match-feedback.mjs';
-import {createInkRenderer,inkWorldPoint,inkScreenVector} from './ink-board.mjs';
+import {createInkRenderer,inkPointerAngle,inkScreenVector} from './ink-board.mjs';
 import {pongAxis,PONG_VIEWS,PONG_SKILL_KEYS,foodEvents,arcadeSounds} from './arcade-view.mjs';
 import {screenDelta,rotatedScreen} from './screen-coordinates.mjs';
 import {sessionGameStorage as storage} from './storage.mjs';
@@ -156,7 +156,7 @@ function input(c){
  let {x,y}=c.move;
  if(c.keys.has('left'))x--;if(c.keys.has('right'))x++;if(c.keys.has('up'))y--;if(c.keys.has('down'))y++;
  const world=inkScreenVector(c.renderer.view,x,y),p=s.players[actor*4];
- if(c.aimPoint)c.aim=Math.atan2(c.aimPoint.y-p.y,c.aimPoint.x-p.x);
+ if(c.aimPoint)c.aim=inkPointerAngle(c.renderer.view,c.aimPoint,p,c.aim);
  else if(!c.touchAim&&(world.x||world.y))c.aim=Math.atan2(world.y,world.x);
  const dive=c.dive||c.keys.has('dive');
  return {...world,angle:c.aim??p.angle,fire:!dive,dive};
@@ -215,11 +215,9 @@ function mount(c) {
    enabled:()=>session===c && c.connected && c.view?.phase==='playing',
    move(x,y){c.move={x,y};},
    aimAt(f){
-    c.aimPoint=f && inkWorldPoint(c.renderer.view,f.x*c.canvas.clientWidth,f.y*c.canvas.clientHeight);
-    if(c.aimPoint){
-     const p=c.view.state.players[c.peer.actor*4];
-     c.aim=Math.atan2(c.aimPoint.y-p.y,c.aimPoint.x-p.x);
-    }else c.touchAim=false;
+    c.aimPoint=f;
+    if(f)c.aim=inkPointerAngle(c.renderer.view,f,c.view.state.players[c.peer.actor*4],c.aim);
+    else c.touchAim=false;
    },
    aimAlong(x,y){
     const world=inkScreenVector(c.renderer.view,x,y);
@@ -247,7 +245,7 @@ function paint(c) {
  const {state:s,phase}=c.view,actor=c.peer.actor,now=performance.now();
  const progress=Math.min(1,(now-c.received)/50);
  if(c.game==='ink'){
-  c.renderer.draw(s,c.previous,progress,c.aim,c.view.reclaims?.[actor]||[]);
+  c.renderer.draw(s,c.previous,progress,c.aim,c.view.reclaims?.[actor]||[],null,c.aimPoint);
   const notice=c.feedback.update(s,phase==='playing'&&c.connected);
   const badge=c.leadBadge;
   if(badge.textContent!==notice){badge.textContent=notice;badge.hidden=!notice;}

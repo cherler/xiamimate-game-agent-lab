@@ -106,12 +106,19 @@ export function inkBot(s,p){
  else if(!p.ai.reload){let aim=null,best=0;for(let i=0;i<cells.length;i++){const c=cells[i],dd=Math.hypot(c.x-p.x,c.y-p.y);if(dd>205||dd<18)continue;const v=valueAt(s,p,c)-dd*.012;if(v>best&&inkLine(s,p,c)){best=v;aim=c;}}if(aim)angle=Math.atan2(aim.y-p.y,aim.x-p.x);else{fire=false;dive=own;}}
  return {x:d>3?dx/d:0,y:d>3?dy/d:0,angle,fire,dive};
 }
-function move(s,p,a){
+// Shared by the fixed-step simulation and the local player's between-frame drawing.
+export function inkStride(s,p,a,dt){
  const ground=groundAt(s,p.x,p.y),own=ground===p.team+1,hostile=ground>0&&!own;
- p.swimming=!!a.dive&&own;const walk=s.version>=2?R.walk:126, swim=s.version>=2?R.swim:218;
- const speed=p.swimming?swim:hostile?walk*R.enemySpeed:walk;
- const x=p.x+a.x*speed*R.dt,y=p.y+a.y*speed*R.dt;
- if(!wallAt(s.map,x,p.y,R.radius))p.x=x;if(!wallAt(s.map,p.x,y,R.radius))p.y=y;
+ const swimming=!!a.dive&&own,walk=s.version>=2?R.walk:126,swim=s.version>=2?R.swim:218;
+ const speed=swimming?swim:hostile?walk*R.enemySpeed:walk;
+ let x=p.x+a.x*speed*dt,y=p.y+a.y*speed*dt;
+ if(wallAt(s.map,x,p.y,R.radius))x=p.x;
+ if(wallAt(s.map,x,y,R.radius))y=p.y;
+ return {x,y,swimming,hostile};
+}
+function move(s,p,a){
+ const next=inkStride(s,p,a,R.dt),hostile=next.hostile;
+ p.x=next.x;p.y=next.y;p.swimming=next.swimming;
  p.angle=a.angle;p.shield=Math.max(0,p.shield-1);
  if(hostile){p.hp=Math.max(Math.min(p.hp,60),p.hp-12*R.dt);p.lastHurt=s.tick;}
  if(s.tick-p.lastHurt>48)p.hp=Math.min(100,p.hp+(p.swimming?32:16)*R.dt);

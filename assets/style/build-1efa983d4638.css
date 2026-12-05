@@ -24,8 +24,13 @@
   @keyframes harbor-connected{45%{box-shadow:0 0 0 6px #eacb7780}100%{box-shadow:0 2px 0 #518373}}
   @keyframes harbor-sign{0%{transform:scale(1.14) rotate(-7deg)}65%{transform:scale(.96) rotate(-1deg)}}
 }
-.harbor-stamps{display:flex;gap:3px;flex:none}
-.harbor-stamps i{display:grid;place-items:center;width:23px;height:23px;line-height:1;border:2px dotted #947649;border-radius:50%;background:#f6eccc;color:#745732;font:750 12px system-ui,sans-serif}
+.harbor-stamps{display:flex;gap:3px;align-items:center;flex:none}
+.harbor-stamps i,.harbor-stamps button{display:grid;place-items:center;width:23px;height:23px;line-height:1;border:2px dotted #947649;border-radius:50%;background:#f6eccc;color:#745732;font:750 12px system-ui,sans-serif}
+.harbor-stamps button{width:36px;height:36px;padding:0;touch-action:manipulation}
+#build[data-phase="building"] .harbor-stamps.can-preview::before{content:"预看";color:#655537;font-size:11px}
+#build[data-theme="night"] .harbor-stamps.can-preview::before{color:#f7e3b5}
+.harbor-stamps button[aria-pressed="true"]{border-style:solid;background:#f6cc82;box-shadow:inset 0 0 0 2px #fcf0cb}
+.harbor-game .harbor-stamps button:disabled{opacity:1;width:23px;height:23px}
 .harbor-stamps .stamped{border-style:solid;border-color:#397968;background:#397968;color:#fff3c9}
 .harbor-next{display:grid;place-items:center;padding:6px 10px;min-height:40px;color:#fff5d7;background:#365f55;border-radius:7px;text-decoration:none}
 .harbor-test{padding:7px 17px;min-height:40px;border:1px solid #9c5a36;border-radius:8px;background:#f3bd79;box-shadow:0 2px 0 #ac7750;color:#4d3928}

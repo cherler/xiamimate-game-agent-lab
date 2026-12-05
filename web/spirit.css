@@ -50,3 +50,7 @@ body.game-screen .spirit-field{height:100%;min-height:0;max-width:none;border:0;
 @media(max-width:540px){.spirit-head{padding:11px 9px}.spirit-place{gap:4px}.spirit-place h1{font-size:21px}.spirit-place>span{font-size:22px}.spirit-tools{gap:5px}.spirit-tools button{padding:6px 8px;font-size:12px}.spirit-dock{bottom:max(15px,env(safe-area-inset-bottom))}.spirit-spells button{min-height:46px}}
 @media(max-height:450px){.spirit-field{min-height:220px}.spirit-head{padding:5px 12px}.spirit-dock{bottom:5px;gap:3px}.spirit-spells{padding:2px}.spirit-spells button,.spirit-tools button{min-height:34px}}
 @media(prefers-reduced-motion:reduce){#spirit-result{animation:none}}
+
+.spirit-controls{display:grid;justify-items:end;gap:5px;max-width:62%}
+#spirit-camera-status{max-width:100%;padding:4px 9px;border-radius:8px;background:#243936ea;color:#fff1d4;font:600 12px/1.35 system-ui;text-align:right}
+#spirit[data-camera=live][data-hand=true] #spirit-camera-status{border-left:3px solid #9ce5c4}

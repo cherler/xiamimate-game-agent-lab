@@ -28,7 +28,7 @@ try{
   const entry={pong:'pong-arcade',snake:'snake-arcade',cards:'strategy-ui',chess:'chess-ui',fruit:'fruit-ui',build:'harbor-ui',spirit:'spirit-ui'};
   for(const [id,name] of Object.entries(entry))assert.equal(requests.some(r=>r.includes('/'+name+'-')),id===game,game+' → '+name);
   assert.ok(!requests.some(r=>/\/(peer-action|peer-race|peerjs)-/.test(r)));
-  assert.ok(!requests.some(r=>/hand-landmarker|hand-worker|vision_wasm|spirit-vision-/.test(r)));
+  assert.ok(!requests.some(r=>/\/packs\/|hand-landmarker|hand-worker|vision_wasm|spirit-vision-/.test(r)));
   await fresh.close();
  }
  for(const game of ['runner','cards','chess','rescue','ink','pong','dance','kart','fruit','build','spirit','snake']){

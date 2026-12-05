@@ -25,7 +25,7 @@ async function fire(p,x=.5,y=.565,ms=630,touch){
 }
 try{
   const p=await browser.newPage({viewport:{width:1200,height:840}});watch(p);await p.goto(url);await ready(p);
-  assert.ok(!requests.some(u=>/hand-landmarker|vision_wasm|hand-worker|spirit-vision-|spirit-camera-/.test(u)));
+  assert.ok(!requests.some(u=>/\/packs\/|hand-landmarker|vision_wasm|hand-worker|spirit-vision-|spirit-camera-/.test(u)));
   await p.locator('.spirit-field').screenshot({path:path.join(output,'desktop.png'),type:'png'});
   await fire(p,.5,.565,12);await p.locator('#spirit-hint').filter({hasText:'蓄'}).waitFor();
   await fire(p,.18,.38);await p.locator('#spirit-hint').filter({hasText:'擦肩'}).waitFor();
@@ -55,7 +55,7 @@ try{
   await denied.addInitScript(()=>{
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('denied','NotAllowedError');}});
   });await denied.goto(url);await ready(denied);await denied.locator('#spirit-camera').click();
-  await denied.locator('#spirit-hint').filter({hasText:'未获准'}).waitFor();await fire(denied);await denied.locator('#spirit-result').waitFor();await denied.close();
+  await denied.locator('#spirit-camera-status').filter({hasText:'未获准'}).waitFor();await fire(denied);await denied.locator('#spirit-result').waitFor();await denied.close();
   const offline=await browser.newPage();watch(offline);await offline.goto(pathToFileURL(path.join(project,'dist/index.html')).href+'#spirit');await ready(offline);
   await fire(offline);await offline.locator('#spirit-result').waitFor();await offline.close();
   if(fixture){
@@ -65,8 +65,8 @@ try{
     await camera.goto(url);await ready(camera);await camera.locator('#spirit-camera').click();
     try{
       await camera.locator('#spirit[data-camera=live][data-hand=true]').waitFor({timeout:35000});
-    }catch(e){console.error('camera status',await camera.locator('#spirit-hint').textContent(),requests.filter(r=>/vision|worker|landmarker/.test(r)));throw e;}
-    assert.ok(requests.some(r=>r.endsWith('hand-landmarker-v1.task')) && requests.some(r=>r.endsWith('.wasm')));
+    }catch(e){console.error('camera status',await camera.locator('#spirit-camera-status').textContent(),requests.filter(r=>/vision|worker|landmarker/.test(r)));throw e;}
+    assert.ok(requests.some(r=>r.includes('/packs/')));
     await camera.evaluate(()=>{window.testTrack=document.querySelector('#spirit-video').srcObject.getVideoTracks()[0];});
     await camera.locator('[data-game=bubble]').click();await camera.locator('#bubble-root canvas').first().waitFor();
     assert.equal(await camera.evaluate(()=>window.testTrack.readyState),'ended');await context.close();

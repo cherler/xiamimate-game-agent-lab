@@ -7,7 +7,7 @@ import {project} from './paths.mjs';
 export async function sitePreview(prefix='/',onRequest=()=>{}){
  const root=path.join(project,'site');
  const files=new Set(JSON.parse(await readFile(path.join(root,'.build-files.json'),'utf8')));
- const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.mp3':'audio/mpeg','.wasm':'application/wasm','.task':'application/octet-stream'};
+ const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.mp3':'audio/mpeg','.wasm':'application/wasm','.task':'application/octet-stream','.bin':'application/octet-stream'};
  return createServer(async(req,res)=>{
   const route=new URL(req.url,'http://localhost').pathname;onRequest(route);
   const file=route.startsWith(prefix)?route.slice(prefix.length)||'index.html':null;

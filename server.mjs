@@ -98,12 +98,12 @@ const server=http.createServer(async(req,res)=>{
     return;
   }
   const pathname=req.url.split('?',1)[0],file=pathname==='/'?'index.html':pathname.slice(1);
-  const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.mp3':'audio/mpeg','.wasm':'application/wasm','.task':'application/octet-stream','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'};
+  const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.mp3':'audio/mpeg','.wasm':'application/wasm','.task':'application/octet-stream','.bin':'application/octet-stream','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'};
   const asset=/^(?:[A-Za-z0-9_-]+-[A-Z0-9]{8}\.js|assets\/style\/[a-z-]+-[a-f0-9]{12}\.css|assets\/music\/[a-z-]+-[A-Z0-9]{8}\.mp3)$/.test(file);
-  const spiritAsset=/^assets\/spirit\/(?:hand-worker-[a-f0-9]{12}\.js|hand-landmarker-v1\.task|vision-1\.3\.0\/(?:vision_wasm_internal\.(?:js|wasm)|LICENSE|NOTICE)|CREDITS\.md)$/.test(file);
+  const spiritAsset=/^assets\/spirit\/(?:packs\/[a-f0-9]{64}\.bin|hand-worker-[a-f0-9]{12}\.js|hand-landmarker-v1\.task|vision-1\.3\.0\/(?:vision_wasm_internal\.(?:js|wasm)|LICENSE|NOTICE)|CREDITS\.md)$/.test(file);
   if(req.method==='GET'&&(file==='index.html'||asset||spiritAsset||['LICENSE','NOTICE','LICENSING.md','assets/THIRD-PARTY.txt','assets/music/CREDITS.md'].includes(file))){
     try{const data=await fs.readFile(path.join(project,'dist/http',file));res.writeHead(200,{
-      'Content-Type':types[path.extname(file)]||'text/plain; charset=utf-8','Cache-Control':asset?'public, max-age=31536000, immutable':'no-cache','X-Content-Type-Options':'nosniff'});res.end(data);}
+      'Content-Type':types[path.extname(file)]||'text/plain; charset=utf-8','Cache-Control':asset||spiritAsset&&file.endsWith('.bin')?'public, max-age=31536000, immutable':'no-cache','X-Content-Type-Options':'nosniff'});res.end(data);}
     catch{json(res,file==='index.html'?503:404,{error:file==='index.html'?'Run npm run build first':'unknown file'});}
   }else if(req.url==='/favicon.ico'){res.writeHead(204);res.end();}
   else json(res,404,{error:'unknown route'});

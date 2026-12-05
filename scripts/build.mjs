@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {build} from 'esbuild';
+import {gzipSync} from 'node:zlib';
 import {project} from './paths.mjs';
 
 const pages=process.argv.includes('--static');
@@ -30,13 +31,28 @@ const handWorker=await build({...options,entryPoints:['web/spirit-worker.mjs'],f
 const workerBytes=handWorker.outputFiles[0].contents;
 const workerPath='assets/spirit/hand-worker-'+createHash('sha256').update(workerBytes).digest('hex').slice(0,12)+'.js';
 await publish(workerPath,workerBytes);
-for(const ext of ['js','wasm']){
- const name='vision_wasm_internal.'+ext;
- await publish(visionDir+name,await fs.readFile(path.join(visionPackage,'wasm',name)));
+// Short content-addressed downloads let a second attempt reuse every completed part.
+const handPacks={};
+for(const [id,file] of [
+ ['loader',path.join(visionPackage,'wasm/vision_wasm_internal.js')],
+ ['wasm',path.join(visionPackage,'wasm/vision_wasm_internal.wasm')],
+ ['model',path.join(project,'assets/spirit/hand-landmarker.task')]
+]){
+ const compressed=gzipSync(await fs.readFile(file),{level:9}),parts=[];
+ for(let offset=0;offset<compressed.length;offset+=448*1024){
+  const bytes=compressed.subarray(offset,offset+448*1024);
+  const hash=createHash('sha256').update(bytes).digest('hex');
+  await publish('assets/spirit/packs/'+hash+'.bin',bytes);parts.push({hash,size:bytes.length});
+ }
+ handPacks[id]=parts;
 }
-for(const name of ['LICENSE','NOTICE'])await publish(visionDir+name,await fs.readFile(path.join(visionPackage,name)));
+// Keep the original loader available for browsers which restrict scripts from blob URLs.
+for(const ext of ['js','wasm']){
+ const name='vision_wasm_internal.'+ext;await publish(visionDir+name,await fs.readFile(path.join(visionPackage,'wasm',name)));
+}
 await publish('assets/spirit/hand-landmarker-v1.task',await fs.readFile(path.join(project,'assets/spirit/hand-landmarker.task')));
-options.define={SPIRIT_WORKER_PATH:JSON.stringify(workerPath)};
+for(const name of ['LICENSE','NOTICE'])await publish(visionDir+name,await fs.readFile(path.join(visionPackage,name)));
+options.define={SPIRIT_WORKER_PATH:JSON.stringify(workerPath),SPIRIT_HAND_PACKS:JSON.stringify(handPacks)};
 const result=await build({...options,format:'esm',splitting:true,metafile:true,outdir:directory,entryNames:'app-[hash]',chunkNames:'[name]-[hash]',loader:{'.mp3':'file','.webp':'dataurl'}});
 const entry=Object.entries(result.metafile.outputs).find(([,info])=>info.entryPoint==='web/app.mjs')[0];
 const tags=[];
@@ -50,7 +66,7 @@ await publish('index.html',html(tags.join('\n'),'<script>globalThis.ARENA_STATIC
 if(pages)await publish('.nojekyll','');
 const legal=['LICENSE','NOTICE','LICENSING.md','assets/music/CREDITS.md','assets/spirit/CREDITS.md'];
 for(const file of legal)await publish(file,await fs.readFile(path.join(project,file)));
-const vendorFiles=['peerjs/LICENSE','peerjs-js-binarypack/LICENSE','eventemitter3/LICENSE','sdp/LICENSE','webrtc-adapter/LICENSE.md','@msgpack/msgpack/LICENSE'];
+const vendorFiles=['fflate/LICENSE','peerjs/LICENSE','peerjs-js-binarypack/LICENSE','eventemitter3/LICENSE','sdp/LICENSE','webrtc-adapter/LICENSE.md','@msgpack/msgpack/LICENSE'];
 const notices=await Promise.all(vendorFiles.map(async file=>file.split('/LICENSE')[0]+'\n'+await fs.readFile(path.join(project,'node_modules',file),'utf8')));
 await publish('assets/THIRD-PARTY.txt',notices.join('\n\n'));
 await fs.writeFile(path.join(directory,'.build-files.json'),JSON.stringify(manifest));

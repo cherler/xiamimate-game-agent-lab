@@ -1,3 +1,4 @@
+import {runCamera} from './spirit-camera.mjs';
 import cover from '../assets/spirit/cove.webp';
 import {advance,aimAt,aimedAtTarget,cancelCast,charge,createEncounter,encounters,readJournal,releaseCast,setArenaSize,startCast} from '../src/spirit.mjs';
 import {handPose,previewPoint,SpellHand} from '../src/spirit-gesture.mjs';
@@ -9,7 +10,7 @@ const sound=key=>window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:'
 const template='<div class="spirit-field"><video id="spirit-video" muted playsinline hidden></video>'+
   '<canvas id="spirit-field" tabindex="0" aria-label="寻灵场地。按住拖动，松手施法。键盘方向键瞄准，空格蓄力，数字 1 和 2 切换法术。"></canvas>'+
   '<header class="spirit-head"><div class="spirit-place"><span aria-hidden="true">✦</span><h1 id="spirit-location"></h1></div>'+
-  '<div class="spirit-tools"><button id="spirit-camera" aria-pressed="false">开启手势</button><button id="spirit-log" aria-haspopup="dialog">图鉴 <b id="spirit-count"></b></button></div></header>'+
+  '<div class="spirit-controls"><div class="spirit-tools"><button id="spirit-camera" aria-pressed="false">开启手势</button><button id="spirit-log" aria-haspopup="dialog">图鉴 <b id="spirit-count"></b></button></div><small id="spirit-camera-status" role="status" hidden></small></div></header>'+
   '<div class="spirit-dock"><p id="spirit-hint" role="status"></p><div class="spirit-spells" role="group" aria-label="选择法术">'+
   '<button data-spell="gravity" aria-pressed="true"><i aria-hidden="true">✧</i><span>引星</span><small>聚石</small></button>'+
   '<button data-spell="ember" aria-pressed="false"><i aria-hidden="true">☄</i><span>流火</span><small>破藤</small></button></div></div>'+
@@ -27,6 +28,7 @@ export function openGame(){
   let stamps=loadStamps(),g=createEncounter(stamps.includes(0)&&!stamps.includes(1)?1:0),owner=null,hover=false,
     cam=null,cameraMode='off',lastFrame=0,hand=null,frame=0,previousTime=0,w=1,h=1,lastMessage='',messageUntil=0,
     handVisible=false,readySound=false,firstAward=false;
+  const memory=new Map();let cameraError='',cameraDetail='',castFeedback='',feedbackUntil=0,playAction=null;
   const gesture=new SpellHand(),journal=$('spirit-journal'),reduced=matchMedia('(prefers-reduced-motion:reduce)');
   const result=$('spirit-result'),hint=$('spirit-hint'),cameraButton=$('spirit-camera');
   const obscured=()=>journal.open || document.body.classList.contains('screen-settings-open') || !$('screen-games').hidden;
@@ -35,11 +37,30 @@ export function openGame(){
     root.dataset.camera=cameraMode;root.dataset.hand=String(handVisible);
     $('spirit-location').textContent=encounters[g.index].name;$('spirit-count').textContent=stamps.length+'/2';
     for(const b of root.querySelectorAll('[data-spell]'))b.setAttribute('aria-pressed',String(b.dataset.spell===g.spell));
-    cameraButton.setAttribute('aria-pressed',String(cameraMode!=='off'));
-    cameraButton.textContent={off:'开启手势',permission:'等待授权 ×',loading:'识别加载中 ×',live:'关闭手势'}[cameraMode];
-    video.hidden=!['loading','live'].includes(cameraMode);
+    syncCamera();
     result.hidden=g.phase!=='caught';field.classList.toggle('spirit-finished',g.phase==='caught');
     updateHint();
+  }
+  function syncCamera(){
+    const isOn=cameraMode!=='off';
+    cameraButton.setAttribute('aria-pressed',String(isOn));
+    const off=cameraError?'重试手势':'开启手势';
+    const labels={off,permission:'等待授权 ×',video:'开启取景 ×',play:'点亮取景',download:'取消加载',starting:'取消加载',compatible:'取消加载',live:'关闭手势'};
+    cameraButton.textContent=labels[cameraMode];
+    video.hidden=!isOn||cameraMode==='permission';
+    let text=cameraError;
+    if(cameraMode==='download')text='下载手势 '+cameraDetail+'%';
+    if(cameraMode==='starting')text='正在启动识别';
+    if(cameraMode==='compatible')text='正在启用兼容识别';
+    if(cameraMode==='play')text='点亮取景后继续';
+    if(cameraMode==='live'){
+      if(g.time<feedbackUntil)text=castFeedback;
+      else if(owner==='hand'&&g.cast)text=g.cast.spell==='gravity'?'捏合 · 引星':'握拳 · 流火';
+      else text=gesture.armed?'张掌就绪':handVisible?'已看到手 · 张开手掌':'举起手掌';
+    }
+    const label=$('spirit-camera-status');
+    if(label.textContent!==text)label.textContent=text;
+    label.hidden=!text;
   }
   function updateHint(){
     let label='';
@@ -136,7 +157,7 @@ export function openGame(){
     stopCast();g=createEncounter(1-g.index);setArenaSize(g,w,h);lastMessage='';hover=false;sync();canvas.focus({preventScroll:true});
   });
   function stopCamera(){
-    cam?.abort();cam=null;cameraMode='off';handVisible=false;lastFrame=0;
+    cam?.abort();cam=null;playAction=null;cameraMode='off';cameraDetail='';handVisible=false;lastFrame=0;feedbackUntil=0;
     if(owner==='hand')stopCast();gesture.reset();hand=null;hover=false;sync();
   }
   function acceptHand(raw,now,vw,vh){
@@ -157,19 +178,33 @@ export function openGame(){
       const point={x:last.x+(target.x-last.x)*alpha,y:last.y+(target.y-last.y)*alpha};
       hand={point,open:!!pose?.open};hover=true;
       if(action.kind==='start')cast(action.spell,point,'hand');
-      else if(action.kind==='release')release('hand',point);
+      else if(action.kind==='release'&&owner==='hand'){
+        const charged=charge(g)>=.68;
+        castFeedback=charged?(g.spell==='gravity'?'引星已释放':'流火已释放'):'蓄力太短';
+        feedbackUntil=g.time+1.35;release('hand',point);
+      }
       else aimAt(g,point);
     }
-    updateHint();
+    updateHint();syncCamera();
   }
   listen(cameraButton,'click',async()=>{
+    if(playAction){const play=playAction;playAction=null;play();return;}
     if(cam){stopCamera();return;}
-    const controller=new AbortController();cam=controller;cameraMode='permission';lastMessage='';sync();
-    function failed(text){if(cam!==controller)return;stopCamera();message(text,4.5);}
+    const controller=new AbortController();cam=controller;cameraMode='permission';cameraError='';lastMessage='';sync();
     try{
-      const {runCamera}=await import('./spirit-camera.mjs');if(controller.signal.aborted)return;
-      await runCamera(video,controller.signal,{status:mode=>{if(cam===controller){cameraMode=mode;sync();}},points:acceptHand,error:failed});
-    }catch(e){failed(e.message);}
+      await runCamera(video,controller.signal,{
+        memory,points:acceptHand,status:(mode,detail='')=>{
+          if(cam!==controller)return;
+          if(mode==='compatible'){if(owner==='hand')stopCast();gesture.reset();handVisible=false;hand=null;}
+          cameraMode=mode;cameraDetail=detail;root.dataset.camera=mode;
+          if(mode==='live')root.dataset.recognizer=detail;
+          syncCamera();
+        },
+        resumeVideo:()=>new Promise((resolve,reject)=>{playAction=()=>video.play().then(resolve,reject);})
+      });
+    }catch(e){
+      if(cam===controller&&!controller.signal.aborted){cameraError=e.message;stopCamera();}
+    }
   });
   function resize(){
     const rect=canvas.getBoundingClientRect();w=Math.max(1,rect.width);h=Math.max(1,rect.height);
@@ -178,10 +213,11 @@ export function openGame(){
   }
   function tick(now){
     const dt=previousTime?Math.min(.10,(now-previousTime)/1000):0;previousTime=now;
+    if(cameraMode==='live'&&feedbackUntil&&g.time>=feedbackUntil){feedbackUntil=0;syncCamera();}
     if(!obscured()){
       finishFx(advance(g,dt));
       if(lastFrame && now-lastFrame>420 && (handVisible||owner==='hand')){
-        if(owner==='hand')stopCast();gesture.reset();handVisible=false;root.dataset.hand='false';hand=null;hover=false;
+        if(owner==='hand')stopCast();gesture.reset();handVisible=false;root.dataset.hand='false';hand=null;hover=false;syncCamera();
       }
       if(g.cast && !readySound&&charge(g)>=.68){readySound=true;sound('ready');}
       updateHint();
@@ -192,9 +228,9 @@ export function openGame(){
   listen(window,'glimmer-screen-pause',stopCast);
   listen(window,'pagehide',suspend);
   listen(window,'blur',()=>{if(owner!==null)stopCast();});
-  listen(document,'visibilitychange',()=>{if(document.hidden){suspend();cancelAnimationFrame(frame);}else{previousTime=0;cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);}});
+  listen(document,'visibilitychange',()=>{if(document.hidden){if(cameraMode==='permission'){stopCast();previousTime=0;}else suspend();cancelAnimationFrame(frame);}else{previousTime=0;cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);}});
   const observer=new ResizeObserver(resize);observer.observe(canvas);sync();resize();frame=requestAnimationFrame(tick);
-  session={close(){events.abort();stopCamera();cancelAnimationFrame(frame);observer.disconnect();if(journal.open)journal.close();root.replaceChildren();},playing:()=>g.hasInteracted&&!journal.open&&g.phase!=='caught'};
+  session={close(){events.abort();stopCamera();cancelAnimationFrame(frame);observer.disconnect();memory.clear();if(journal.open)journal.close();root.replaceChildren();},playing:()=>g.hasInteracted&&!journal.open&&g.phase!=='caught'};
 }
 export function closeGame(){session?.close();session=null;}
 export const musicActive=()=>!!session?.playing();

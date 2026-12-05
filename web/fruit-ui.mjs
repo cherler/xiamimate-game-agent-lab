@@ -1,4 +1,4 @@
-import {advance, beginSlice, cut, DURATION, meetsSlice, newRound, practiceMelon} from '../src/fruit.mjs';
+import {advance, beginSlice, cut, DURATION, finishSlice, FRUIT, meetsSlice, newRound, practiceMelon} from '../src/fruit.mjs';
 import {drawFruit, drawHalf, drawStall, drawSwipe, drawCounter, counterTop, juices} from './fruit-art.mjs';
 import {localGameStorage} from './storage.mjs';
 
@@ -7,6 +7,9 @@ const sound=name=>window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:
 let round,phase='ready',best=0,active=false,frame=0,previous=0,clock=0;
 let canvas,ctx,resize,events,view,pointer,trail=[],halves=[],drops=[],labels=[];
 let glasses=[];
+let mode='classic',ticketKey='';
+const bestKey=()=>mode==='orders'?'fruit-orders-best':'fruit-best';
+function readBest(){try{return Number(localGameStorage.getItem(bestKey()))||0;}catch{return 0;}}
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 function clearGesture(){
   if(pointer && canvas.hasPointerCapture(pointer.id))canvas.releasePointerCapture(pointer.id);
@@ -16,30 +19,70 @@ function mount(){
   root.innerHTML=`<div class="fruit-game">
     <header class="fruit-head"><h1>虾米果摊</h1><div><small>得分</small><b id="fruit-score">0</b></div><div><small>纪录</small><b id="fruit-best">0</b></div><div class="fruit-clock"><small>剩余</small><b id="fruit-time">30s</b></div><button id="fruit-pause" aria-label="暂停" hidden>暂停</button></header>
     <div class="fruit-field"><canvas tabindex="0" aria-label="切水果。按住划过水果，键盘按空格横切。" ></canvas>
+      <div class="fruit-modes" role="group" aria-label="选择玩法"><button data-mode="classic">经典快切</button><button data-mode="orders">鲜榨订单</button></div>
       <div class="fruit-mix"><span class="mix-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>一划三色 +5</span></div>
+      <div class="fruit-ticket" role="status" hidden></div>
       <div class="fruit-prompt"><strong></strong><span></span><button class="fruit-go"></button></div>
     </div></div><aside class="fruit-settings"></aside>`;
   canvas=root.querySelector('canvas');ctx=canvas.getContext('2d');
   root.querySelector('.fruit-go').onclick=()=>{if(phase==='paused')resume();else start();canvas.focus({preventScroll:true});};
   root.querySelector('#fruit-pause').onclick=pause;
+  for(const button of root.querySelectorAll('[data-mode]'))button.onclick=()=>{
+    if(mode===button.dataset.mode||!['ready','done'].includes(phase))return;
+    mode=button.dataset.mode;try{localGameStorage.setItem('fruit-mode',mode);}catch{}
+    best=readBest();phase='ready';round=newRound(undefined,mode);
+    halves=[];drops=[];trail=[];labels=[];glasses=[];previous=0;hud();paint();schedule();
+  };
+  ticketKey='';
+}
+function ticket(){
+  const box=root.querySelector('.fruit-ticket'),order=round.order;
+  box.hidden=!order||!['playing','paused'].includes(phase);
+  if(box.hidden){ticketKey='';return;}
+  const ingredients=pointer?.stroke.ingredients||[];
+  const gold=round.fruit.some(f=>f.golden);
+  const spoiled=order.pair&&pointer?.stroke.orderIndex===round.served&&
+    (ingredients.some(k=>!order.kinds.includes(k))||new Set(ingredients).size<ingredients.length);
+  const filled=order.kinds.map((k,i)=>order.pair?
+    !spoiled&&pointer?.stroke.orderIndex===round.served&&ingredients.includes(k):i<order.filled);
+  const key=[round.served,order.kinds,filled,gold,spoiled].join('/');
+  if(key===ticketKey)return;ticketKey=key;
+  const label=gold?'丰收连切':spoiled?'串味了':order.pair?'一刀双拼':'按序入杯';
+  box.replaceChildren();
+  const name=document.createElement('b');name.textContent=label;box.append(name);
+  box.classList.toggle('harvest',gold);
+  box.classList.toggle('spoiled',!!spoiled&&!gold);
+  if(!gold)order.kinds.forEach((k,i)=>{
+    if(i){const arrow=document.createElement('span');arrow.textContent=order.pair?'＋':'›';box.append(arrow);}
+    const chip=document.createElement('i'),icon=document.createElement('canvas');icon.width=icon.height=52;
+    drawFruit(icon.getContext('2d'),k,26,28,17);chip.classList.toggle('filled',!!filled[i]);chip.append(icon);box.append(chip);
+  });
+  const tally=document.createElement('small');tally.textContent='✓ '+round.served;box.append(tally);
+  box.setAttribute('aria-label',label+' '+(gold?'':order.kinds.map((k,i)=>FRUIT[k]+(filled[i]?'已切':'')).join(order.pair?'和':'再切'))+'，已交 '+round.served+' 单');
 }
 function hud(){
   const $=s=>root.querySelector(s);
   $('#fruit-score').textContent=round.score;$('#fruit-best').textContent=best;
   $('#fruit-time').textContent=Math.max(0,Math.ceil(DURATION-round.elapsed))+'s';
   root.dataset.phase=phase;$('#fruit-pause').hidden=phase!=='playing';
+  root.dataset.mode=mode;
+  $('.fruit-modes').hidden=!['done','ready'].includes(phase);
+  for(const b of root.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+  $('.fruit-mix').hidden=mode!=='classic'||phase!=='playing';
+  canvas.setAttribute('aria-description',mode==='classic'?'空格横切':'左、下、右方向键切对应一列。按住 Shift 配合左或右键一刀双拼。');
+  ticket();
   const prompt=$('.fruit-prompt');
   prompt.hidden=phase==='playing';
   if(!prompt.hidden){
     prompt.querySelector('strong').textContent=phase==='ready'?'划开西瓜':phase==='paused'?'已暂停':'收摊啦';
-    prompt.querySelector('span').textContent=phase==='done'?round.cuts+' 个水果 · '+round.drinks+' 杯三色汁':'';
+    prompt.querySelector('span').textContent=phase==='done'?(round.order?'交付 '+round.served+' 单 · '+round.cuts+' 个水果':round.cuts+' 个水果 · '+round.drinks+' 杯三色汁'):'';
     prompt.querySelector('button').textContent=phase==='ready'?'开摊':phase==='paused'?'继续切':'再来一摊';
   }
   const kinds=[...(pointer?.stroke.kinds||[])];
   root.querySelectorAll('.mix-dots i').forEach((dot,i)=>{dot.style.background=juices[kinds[i]]||'';});
 }
 function start(){
-  clearGesture();round=newRound();phase='playing';halves=[];drops=[];labels=[];trail=[];glasses=[];
+  clearGesture();round=newRound(undefined,mode);phase='playing';halves=[];drops=[];labels=[];trail=[];glasses=[];
   advance(round,.001);previous=0;hud();schedule();
 }
 function pause(){
@@ -49,8 +92,8 @@ function pause(){
 function resume(){if(phase!=='paused')return;phase='playing';previous=0;hud();schedule();}
 function finish(){
   phase='done';clearGesture();trail=[];
-  try{best=Math.max(best,Number(localGameStorage.getItem('fruit-best'))||0);}catch{}
-  if(round.score>best){best=round.score;try{localGameStorage.setItem('fruit-best',String(best));}catch{}}
+  best=Math.max(best,readBest());
+  if(round.score>best){best=round.score;try{localGameStorage.setItem(bestKey(),String(best));}catch{}}
   hud();sound('victory');
 }
 function fit(){
@@ -85,6 +128,14 @@ function cutInField(a,b){
   }
   return cut(round,pointer.stroke,a,b);
 }
+function served(kinds,point,bonus){
+  glasses.push(kinds);labels.push({x:point.x,y:point.y-25,text:'出杯 +'+bonus,life:1,bonus:true});sound('fruit-juice');
+}
+function endStroke(){
+  if(!pointer||phase!=='playing')return;
+  const kinds=round.order?.kinds;
+  if(finishSlice(round,pointer.stroke))served(kinds,pointer.last,12);
+}
 function segment(b){
   if(!pointer)return;
   const a=pointer.last;
@@ -95,14 +146,20 @@ function segment(b){
     const gesture=pointer;pointer=null;start();pointer=gesture;
     split(practiceMelon,a,b);sound('fruit-slice');
   }else if(phase==='playing'){
-    const before=pointer.stroke.bonus;
+    const before=pointer.stroke.bonus,count=round.served,recipe=round.order?.kinds;
     const hits=cutInField(a,b);
     if(hits.length){
       hits.forEach(fruit=>split(fruit,a,b));
       const mixed=!before&&pointer.stroke.bonus;
       if(mixed)glasses.push([...pointer.stroke.kinds].slice(0,3));
-      labels.push({x:hits.at(-1).x,y:hits.at(-1).y-21,text:mixed?'三色果汁 +5':'+'+hits.length,life:.72,bonus:mixed});
-      sound(mixed?'fruit-juice':'fruit-slice');hud();
+      const last=hits.at(-1),golden=hits.some(f=>f.golden);
+      if(round.served>count)served(recipe,last,8);
+      else{
+        const text=golden?'丰收 ×'+pointer.stroke.harvestHits:mixed?'三色果汁 +5':'+'+hits.length;
+        labels.push({x:last.x,y:last.y-21,text,life:.72,bonus:mixed||golden});
+        sound(mixed||golden?'fruit-juice':'fruit-slice');
+      }
+      hud();
     }
   }
   trail.push({a,b,life:.14});if(trail.length>64)trail.shift();
@@ -120,17 +177,22 @@ function pointerMove(e){
 }
 function pointerUp(e){
   if(pointer?.id!==e.pointerId)return;
-  pointerMove(e);clearGesture();hud();
+  pointerMove(e);endStroke();clearGesture();hud();paint();
 }
 function key(e){
   if(e.code==='Escape'){if(phase==='playing')pause();return;}
-  if(e.code!=='Space'||e.repeat)return;
+  const lane=round.order&&phase==='playing'?['ArrowLeft','ArrowDown','ArrowRight'].indexOf(e.code):-1;
+  if((e.code!=='Space'&&lane<0)||e.repeat)return;
   e.preventDefault();
   if(phase==='ready'||phase==='done'){start();return;}
   if(phase==='paused'){resume();return;}
   if(pointer)return;
-  const a={x:14,y:242},b={x:386,y:242};
-  pointer={id:-1,last:a,origin:a,stroke:beginSlice()};segment(b);pointer=null;hud();
+  let a={x:14,y:242},b={x:386,y:242};
+  if(lane>=0){
+    const center=108+92*lane;
+    a.x=e.shiftKey&&lane===2?158:center-45;b.x=e.shiftKey&&lane===0?242:center+45;
+  }
+  pointer={id:-1,last:a,origin:a,stroke:beginSlice()};segment(b);endStroke();pointer=null;hud();
 }
 function paint(){
   if(!active||!view)return;
@@ -141,7 +203,12 @@ function paint(){
     drawFruit(c,0,practiceMelon.x,practiceMelon.y,practiceMelon.radius+.8*Math.sin(clock*3),-.28);
     drawSwipe(c,reduce.matches?1.5:clock);
   }else{
-    for(const fruit of round.fruit)drawFruit(c,fruit.kind,fruit.x,fruit.y,fruit.radius,fruit.angle);
+    for(const fruit of round.fruit){
+      if(fruit.golden){
+        c.strokeStyle='#ffd55b';c.lineWidth=4;c.beginPath();c.arc(fruit.x,fruit.y,fruit.radius+5,0,Math.PI*2);c.stroke();
+      }
+      drawFruit(c,fruit.kind,fruit.x,fruit.y,fruit.radius,fruit.angle);
+    }
   }
   for(const half of halves){c.globalAlpha=Math.min(1,half.life*5);drawHalf(c,half);}
   for(const d of drops){c.globalAlpha=Math.min(1,d.life*5);c.fillStyle=d.color;c.beginPath();c.arc(d.x,d.y,d.r,0,Math.PI*2);c.fill();}
@@ -162,10 +229,10 @@ function step(now){
   frame=0;if(!active||document.hidden)return;
   const elapsed=previous?Math.max(0,(now-previous)/1000):0,dt=Math.min(.1,elapsed);previous=now;clock+=dt;
   if(phase==='playing'){
-    const seconds=Math.ceil(round.elapsed);
+    const seconds=Math.ceil(round.elapsed),wave=round.wave;
     let remaining=Math.min(elapsed,DURATION-round.elapsed);
     while(remaining>0){const step=Math.min(.1,remaining);advance(round,step);remaining-=step;}
-    if(round.finished)finish();else if(seconds!==Math.ceil(round.elapsed))hud();
+    if(round.finished)finish();else if(seconds!==Math.ceil(round.elapsed)||wave!==round.wave)hud();
     for(const p of [...halves,...drops]){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=390*dt;p.life-=dt;if(p.side)p.angle+=p.spin*dt;}
     for(const l of labels){l.y-=28*dt;l.life-=dt;}
     for(const t of trail)t.life-=dt;
@@ -175,8 +242,9 @@ function step(now){
 }
 function schedule(){if(active&&!document.hidden&&!frame&&(phase==='playing'||(phase==='ready'&&!reduce.matches)))frame=requestAnimationFrame(step);}
 export function openGame(){
-  if(active)return;active=true;round??=newRound();
-  try{best=Number(localGameStorage.getItem('fruit-best'))||0;}catch{}
+  if(active)return;active=true;
+  if(!round){try{if(localGameStorage.getItem('fruit-mode')==='orders')mode='orders';}catch{}round=newRound(undefined,mode);}
+  best=readBest();
   mount();events=new AbortController();const options={signal:events.signal};
   canvas.addEventListener('pointerdown',pointerDown,options);canvas.addEventListener('pointermove',pointerMove,options);
   canvas.addEventListener('pointerup',pointerUp,options);

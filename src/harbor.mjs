@@ -46,11 +46,13 @@ export function placementError(plan, part, replacing = -1, level = FIRST_HARBOR)
     if (fixed(x,y,level)) return '这里是邮路站点';
     const terrain = terrainAt(level,x,y);
     if (terrain === '#') return '礁石上无法搭建';
-    if ((terrain === 'o') !== (part.type === 'gate')) return part.type === 'gate' ? '潮门要放在贝壳底座' : '这里留给潮门';
+    if (part.type==='gate'&&terrain!=='o'&&terrain!=='O') return '潮门要放在贝壳底座';
+    if (terrain==='o'&&part.type!=='gate') return '这里留给潮门';
     if ((terrain === 'f') !== (part.type === 'ferry')) return part.type === 'ferry' ? '帆船停在系船桩' : '这里是渡口';
     if (part.type==='dial'&&terrain!=='t'&&terrain!=='T') return '转台对准齿轮座';
     if (terrain==='t'&&part.type!=='dial') return '这里是转台底座';
-    if ((terrain === 'x') !== (part.type === 'viaduct')) return part.type === 'viaduct' ? '拱廊放在四角柱基上' : '这里是拱廊柱基';
+    if (part.type==='viaduct'&&terrain!=='x'&&terrain!=='X') return '拱廊放在四角柱基上';
+    if (terrain==='x'&&part.type!=='viaduct') return '这里是拱廊柱基';
     if ((terrain === '~') !== (part.type === 'bridge')) return part.type === 'bridge' ? '桥墩要落在水中' : '请放在陆地';
     if (part.type === 'ramp' && elevation(level,x,y)) return '石阶从低处搭起';
     const index = partAt(plan,x,y);
@@ -98,6 +100,15 @@ export function exitHeight(level,tile,part,dir) {
   return elevation(level,tile.x,tile.y) + Number(part.type === 'ramp' && part.r === dir);
 }
 
+// Tide changes happen at the instant a numbered stamp is collected. There is no real-time deadline.
+export function harborServices(level,stamps){
+  const schedule=level.timetable;
+  return {
+    ferries:stamps>=(schedule?.ferryFrom??0)&&stamps<(schedule?.ferryUntil??Infinity),
+    gatesOpen:stamps>=(schedule?.gateFrom??0)
+  };
+}
+
 // A delivery is a sequence of shortest walks. Resetting the visited set at a
 // stamp lets the courier walk back down a branch to the same junction.
 function walkTo(level,grid,start,target,stamps,{ferries,gatesOpen}) {
@@ -105,7 +116,7 @@ function walkTo(level,grid,start,target,stamps,{ferries,gatesOpen}) {
   // The upper and lower passages in an arcade share a footprint, never a junction.
   const visitKey=(tile,dir)=>cellKey(tile.x,tile.y)*3+(cells.get(cellKey(tile.x,tile.y))?.type==='viaduct'?1+dir%2:0);
   const queue = [[start]], visited = new Set([visitKey(start,0)]);
-  let best = {path:[start],gap:null,reason:'gap'}, bestDistance = Infinity, missingGate, missingFerry;
+  let best = {path:[start],gap:null,reason:'gap'}, bestScore = Infinity, missingGate, missingFerry;
   for (let i=0;i<queue.length;i++) {
     const path = queue[i], end = path.at(-1);
     if (sameCell(end,target)) return {path,gap:null,reason:null};
@@ -122,7 +133,8 @@ function walkTo(level,grid,start,target,stamps,{ferries,gatesOpen}) {
       if (twin) visit(twin);
       else {
         for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++) {
-          if (terrainAt(level,x,y)==='o' && (x!==end.x || y!==end.y)) missingGate={path,gap:{x,y},reason:'pair'};
+          const ground=terrainAt(level,x,y);
+          if ((ground==='o'||ground==='O') && (x!==end.x || y!==end.y)) missingGate={path,gap:{x,y},reason:'pair'};
         }
       }
     }
@@ -136,20 +148,56 @@ function walkTo(level,grid,start,target,stamps,{ferries,gatesOpen}) {
       const aligned = other && openings(other,stamps).includes(back);
       const mismatch = aligned && exitHeight(level,end,here,dir)!==exitHeight(level,tile,other,back);
       if (aligned && !mismatch) visit(tile,dir);
-      else if (distance(tile,target)<bestDistance) {
-        bestDistance=distance(tile,target);
+      else {
         const reason=mismatch?'height':other?.type==='gate'?'mouth':here.type==='dial'||other?.type==='dial'?'dial':'gap';
+        let score=distance(tile,target);
+        if(level.edition===2){
+          // On a partly working street show an actual broken joint before suggesting empty ground.
+          const brokenJoint=other&&(mismatch||other.type==='dial'||other.type==='gate'||other.type==='viaduct');
+          const streetEnd=here.type!=='stop'&&path.length>1;
+          score=score*2-Math.min(10,path.length)-(brokenJoint?100:streetEnd?40:0);
+        }
+        if(score>=bestScore)continue;
+        bestScore=score;
         best={path,gap:tile,reason};
       }
     }
   }
   return missingGate || missingFerry || best;
 }
+function scheduledWalk(level,grid,start,target,stamps,available){
+  if(!level.timetable)return walkTo(level,grid,start,target,stamps,available);
+  const tide=harborServices(level,stamps);
+  const open={ferries:tide.ferries&&available.ferries,gatesOpen:tide.gatesOpen&&available.gatesOpen};
+  const leg=walkTo(level,grid,start,target,stamps,open);
+  if(!leg.reason||(open.ferries===available.ferries&&open.gatesOpen===available.gatesOpen))return leg;
+  // A closed service is the cause only when the built road could otherwise reach this stop.
+  const unrestricted=walkTo(level,grid,start,target,stamps,available);
+  if(unrestricted.reason)return leg;
+  for(let i=0;i<unrestricted.path.length-1;i++){
+    const a=unrestricted.path[i],b=unrestricted.path[i+1];
+    if(distance(a,b)<=1)continue;
+    const isFerry=grid.crossings.has(cellKey(a.x,a.y));
+    if(isFerry?open.ferries:open.gatesOpen)continue;
+    const waiting=stamps<(level.timetable.ferryFrom??0);
+    const reason=isFerry?(waiting?'ferryWaiting':'ferryEnded'):'gateWaiting';
+    return {path:unrestricted.path.slice(0,i+1),gap:a,reason};
+  }
+  return leg;
+}
 export function delivery(plan,level=FIRST_HARBOR,{start=level.post,destination=level.pier,stamps=level.stamps,initialStamps=0,ferries=true,gatesOpen=true}={}) {
   const grid=routeGrid(level,plan), path=[start], stampSteps=[], warps=[], sails=[];
   let gap=null,reason=null;
   for (const stop of [...stamps,destination]) {
-    const leg=walkTo(level,grid,path.at(-1),stop,initialStamps+stampSteps.length,{ferries,gatesOpen});
+    const from=path.at(-1),marks=initialStamps+stampSteps.length,available={ferries,gatesOpen};
+    let leg=scheduledWalk(level,grid,from,stop,marks,available);
+    if(level.edition===2&&leg.reason==='gap'&&stop!==destination){
+      // If the built street actually leads straight to the lighthouse, let it refuse an unstamped letter.
+      const direct=scheduledWalk(level,grid,from,destination,marks,available);
+      if(!direct.reason&&leg.path.every((t,i)=>direct.path[i]&&sameCell(t,direct.path[i]))){
+        leg={path:direct.path,reason:'missingStamp',gap:stop};
+      }
+    }
     for (const tile of leg.path.slice(1)) {
       const prev=path.at(-1);
       if (distance(prev,tile)>1) (grid.crossings.has(cellKey(prev.x,prev.y))?sails:warps).push(path.length-1);

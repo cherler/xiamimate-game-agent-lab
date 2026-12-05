@@ -1,4 +1,4 @@
-import {HARBOR_ATLAS} from './harbor-atlas.mjs';
+import {HARBOR_ATLAS,FIRST_EDITION_ATLAS} from './harbor-atlas.mjs';
 const tile = (x, y) => ({x, y});
 const part = (type, x, y, r = 0) => ({type, x, y, r});
 
@@ -53,3 +53,6 @@ export const HARBOR_LEVELS = [
 ];
 export const FIRST_HARBOR = HARBOR_LEVELS[0];
 export const harborLevel = value => HARBOR_LEVELS.find(level => String(level.id) === String(value));
+export const firstEdition = level => level.edition===2?FIRST_EDITION_ATLAS.find(stop=>stop.id===level.id):level;
+// Keep immediate feedback when a mechanism is introduced. Later stops are solved by following the actual mail.
+export const teachesConnection = level => !level.order&&(level.id<=8||level.id===15||level.id===22);

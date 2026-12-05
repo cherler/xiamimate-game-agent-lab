@@ -1,3 +1,5 @@
+import {revisedRoutes} from './harbor-routes.mjs';
+
 // Ports use xy and built pieces use xyr (east, south, west, north).
 // f = ferry berth, t = clock socket, x = arcade foundation, o = tide gate.
 const tile = code => ({x:Number(code[0]),y:Number(code[1])});
@@ -14,7 +16,7 @@ function stop(id,name,ports,stamps,map,kit,built){
   return {id,name,chapter:chapters[chapter],theme:themes[chapter],hint:hints[chapter],tool:Object.keys(kit)[0],
     post,pier,stamps:stamps?stamps.split(' ').map(tile):[],map,kit,start:atlasPieces(built)};
 }
-export const HARBOR_ATLAS = [
+export const FIRST_EDITION_ATLAS = [
   // 风帆列岛
   stop(8,"白帆初渡","02 62","",
     [".~~~...","..~~~..",".f~~~f.","..~~...","..~...."],{"ferry":1},{}),
@@ -91,3 +93,13 @@ export const HARBOR_ATLAS = [
   stop(42,"全港灯会","44 64","62 14",
     ["~~.f~~f","o~...~.",".tx....","..^..o~","..^^^.."],{"ferry":1,"dial":1,"viaduct":1,"ramp":1,"gate":2,"bend":5,"road":7},{"bend":"243 023 543","road":"520 320 131"}),
 ];
+
+// Keep the original islands addressable by their already-shared, unversioned blueprints.
+export const HARBOR_ATLAS=FIRST_EDITION_ATLAS.map(base=>{
+  const route=revisedRoutes[base.id];
+  if(!route)return base;
+  const [post,pier]=route.ports?route.ports.split(' ').map(tile):[base.post,base.pier];
+  const kit=route.kit||base.kit;
+  return {...base,edition:2,post,pier,map:route.map||base.map,stamps:route.stamps?route.stamps.split(' ').map(tile):base.stamps,
+    kit,tool:Object.keys(kit)[0],hint:route.hint,timetable:route.timetable,start:atlasPieces(route.built)};
+});

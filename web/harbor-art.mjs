@@ -72,9 +72,9 @@ function tile(c,v,x,y,theme){
   }else if(ground==='t'||ground==='T'){
     oval(c,cx,cy,14,8,'#97703e');oval(c,cx,cy-1,10,5,'#f2d08b');
     for(let i=0;i<8;i++)oval(c,cx+11*Math.cos(i*tau/8),cy-1+5.5*Math.sin(i*tau/8),1.5,1.1,'#745a39');
-  }else if(ground==='x'){
+  }else if(ground==='x'||ground==='X'){
     for(const dx of [-.22,.22])for(const dy of [-.22,.22]){const p=point(v,x+dx,y+dy);oval(c,...p,3.8,2.4,'#82768c');}
-  }else if(ground==='o'){
+  }else if(ground==='o'||ground==='O'){
     oval(c,cx,cy,15,8,'#776f86');oval(c,cx,cy-1,12,6,'#f3e2b7');oval(c,cx,cy-1,8,4,'#9f82a6');
     line(c,[[cx-5,cy],[cx,cy-3],[cx+5,cy]],'#ffefcc',1.4);
   }else{
@@ -230,6 +230,13 @@ function canvasBoat(c,direction=1,mooredForNight=false){
 function sailArrow(c,v,p){
   const [dx,dy]=dirs[p.r],at=(t,side)=>point(v,p.x+dx*t-dy*side,p.y+dy*t+dx*side);
   poly(c,[at(.61,0),at(.34,-.13),at(.37,0),at(.34,.13)],'#fff1ac','#427c79',1.3);
+}
+function quaySignal(c,center,open){
+  const [x,y]=center;
+  line(c,[[x+11,y+2],[x+11,y-10]],'#645b48',1.7);
+  const end=open?[x+17,y-15]:[x+18,y-9];
+  line(c,[[x+11,y-9],end],open?'#2e7865':'#a14937',4);
+  oval(c,...end,1.4,1.4,'#fff0bf');
 }
 function mechanism(c,v,p,turns){
   const center=point(v,p.x,p.y),[dx,dy]=dirs[p.r];
@@ -404,8 +411,25 @@ function handoff(c,receipt){
     c.rotate(i+4*t);c.fillStyle=flagColors[i%4];c.fillRect(-1.6,-2.6,3.2,5.2);c.restore();
   }
 }
-export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock=0,focus,stamped=0,turns=stamped,receipt,quiet,showSites,service='normal'}){
+function showFailedWalk(c,v,plan,trip){
+  // Dots stay on the actual floor. A tide gate must never paint a trail across the sea.
+  const pt=i=>{const t=trip.path[i];return point(v,t.x,t.y,pathLift(v.level,plan,trip,i)+1);};
+  c.save();
+  for(let i=1;i<trip.path.length;i++){
+    if(trip.warps.includes(i-1))continue;
+    const [x,y]=pt(i-1),[toX,toY]=pt(i);
+    for(const t of [.33,.67])oval(c,x+(toX-x)*t,y+(toY-y)*t,1.8,1.3,'#835735b5');
+  }
+  if(trip.gap){
+    const {x,y}=trip.gap,[cx,cy]=point(v,x,y,RISE*elevation(v.level,x,y));
+    c.translate(cx+10,cy-11);oval(c,0,0,5.2,5.2,'#a54e3c');
+    for(const s of [-1,1])line(c,[[-2,-2*s],[2,2*s]],'#fff1d4',1.3);
+  }
+  c.restore();
+}
+export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock=0,focus,stamped=0,turns=stamped,receipt,quiet,showSites,service='normal',services,previewMark=0,failedTrip}){
   const level=v.level,theme=themes[service==='night'?'night':level.theme];
+  const ferriesOpen=service!=='night'&&services?.ferries!==false;
   c.fillStyle=theme.sky;c.fillRect(0,0,w,h);
   c.lineWidth=1;c.strokeStyle=theme.grid;
   for(let x=14;x<w;x+=28)for(let y=14;y<h;y+=28){c.beginPath();c.moveTo(x-1.6,y);c.lineTo(x+1.6,y);c.stroke();}
@@ -418,7 +442,7 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
     tile(c,v,t.x,t.y,theme);
     const p=plan.find(p=>p.x===t.x&&p.y===t.y);
     const ground=terrainAt(level,t.x,t.y);
-    if(socket&&ground.toLowerCase()===socket&&(!p||ground==='T')){
+    if(socket&&ground.toLowerCase()===socket&&(!p||['T','X','O'].includes(ground))){
       const ring=corners(v,t.x,t.y);
       for(let i=0;i<4;i++){
         const [x,y]=ring[i],arm=j=>[x+(ring[j][0]-x)*.23,y+(ring[j][1]-y)*.23];
@@ -428,6 +452,9 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
     if(p&&['road','bend','plaza'].includes(p.type)){
       c.save();c.translate(0,-RISE*elevation(level,p.x,p.y));route(c,v,p.x,p.y,p);c.restore();
     }
+    if(ground==='f'&&level.timetable&&(level.timetable.ferryUntil||level.timetable.ferryFrom)){
+      quaySignal(c,point(v,t.x,t.y),ferriesOpen);
+    }
   }
   for(const end of [level.post,level.pier,...level.stamps]){
     c.save();c.translate(0,-RISE*elevation(level,end.x,end.y));
@@ -436,7 +463,7 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
       const x=end.x+dx,y=end.y+dy;
       const neighbor=plan.find(p=>footprint(p).some(t=>t.x===x&&t.y===y));
       const nextStop=[level.post,level.pier,...level.stamps].some(t=>t.x===x&&t.y===y);
-      if(!nextStop&&(!neighbor||!openings(neighbor,stamped).includes((i+2)%4))&&terrainAt(level,x,y)!=='f')continue;
+      if(!nextStop&&(!neighbor||!openings(neighbor,previewMark||stamped).includes((i+2)%4))&&terrainAt(level,x,y)!=='f')continue;
       const farHeight=neighbor?exitHeight(level,{x,y},neighbor,(i+2)%4):elevation(level,x,y);
       if(farHeight!==elevation(level,end.x,end.y))continue;
       const edge=point(v,end.x+dx*.51,end.y+dy*.51);
@@ -448,7 +475,7 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
   if(selected>=0)for(const t of footprint(plan[selected]))highlight(c,v,t,'#406f72','#fff6bd55');
   if(focus)highlight(c,v,focus,'#456d89',null);
   if(ghost)for(const t of footprint(ghost.part))highlight(c,v,t,ghost.error?'#b3574b':'#397c6f',ghost.error?'#e694846b':'#eaf6bfae');
-  const gatesLit=service!=='day'&&plan.filter(p=>p.type==='gate').length===2;
+  const gatesLit=service!=='day'&&services?.gatesOpen!==false&&plan.filter(p=>p.type==='gate').length===2;
   const objects=[...plan.filter(p=>['bridge','tree','booth','ramp','gate','dial','viaduct','ferry'].includes(p.type)),
     {...level.post,type:'post'},{...level.pier,type:'pier'},...level.stamps.map((p,i)=>({...p,type:'stamp',number:i+1}))];
   objects.sort((a,b)=>depth(a)-depth(b));
@@ -470,19 +497,20 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
       else lighthouse(c);
     }else if(p.type==='ferry'){
       const far=ferryLanding(level,p),boat=traveler?.boat||p,heading=point(v,...dirs[p.r])[0];
-      if(far&&service!=='night'){
+      if(far&&ferriesOpen){
         c.setLineDash([1,7]);line(c,[point(v,p.x,p.y),point(v,far.x,far.y)],'#e3fbeb',2);c.setLineDash([]);
       }
       for(const dock of [p,far].filter(Boolean)){
         const at=point(v,dock.x,dock.y);line(c,[[at[0]-9,at[1]+2],[at[0]+9,at[1]+2]],'#a3764c',4);
       }
-      if(service!=='night')sailArrow(c,v,p);
-      if(!traveler?.sailing){c.translate(...point(v,boat.x,boat.y));canvasBoat(c,Math.sign(heading),service==='night');}
+      if(ferriesOpen)sailArrow(c,v,p);
+      if(!traveler?.sailing){c.translate(...point(v,boat.x,boat.y));canvasBoat(c,Math.sign(heading),!ferriesOpen);}
     }else boardPiece(c,v,p,gatesLit,quiet?0:traveler?.pulse,turns);
     c.restore();
   }
   // A bridge deck or rising stair can span the courier's drawing order.
   // Keep the traveler visible along the whole walk, including the back edge.
+  if(failedTrip)showFailedWalk(c,v,plan,failedTrip);
   if(receipt)lightRoute(c,v,receipt);
   const pier=level.pier,dock=service==='night'?level.post:pier;
   if(receipt){
@@ -505,7 +533,7 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
   }
   if(ghost&&!ghost.error){
     const p=ghost.part;c.save();c.translate(0,-RISE*elevation(level,p.x,p.y));c.globalAlpha=.68;
-    if(['road','bend','plaza'].includes(p.type))route(c,v,p.x,p.y,p);else boardPiece(c,v,p);
+    if(['road','bend','plaza'].includes(p.type))route(c,v,p.x,p.y,p);else boardPiece(c,v,p,gatesLit,0,turns);
     c.restore();
   }
   c.restore();

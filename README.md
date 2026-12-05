@@ -19,7 +19,7 @@
 | 微光喷射 | 四人一队，三分钟比涂地。WASD 或左摇杆走位，默认向前持续喷色，鼠标或右摇杆可独立瞄准。按住 Shift 或「潜行」可在己方墨迹上加速补墨。开局可选四张地图。 |
 | 微光泡泡 | 六章共 60 关。竖屏拖动瞄准、松手发射，可借墙反弹。连上三个同色泡泡会消除，失去支撑的泡泡会掉落。通关后分享同题，和朋友比用球数。 |
 | [虾米果摊](https://cherler.github.io/xiamimate-game-agent-lab/#fruit) | 30 秒限时切水果，按住划过水果，每切一个得 1 分。一笔划到三种颜色，调成三色果汁再加 5 分。 |
-| [阿米搭搭乐](https://cherler.github.io/xiamimate-game-agent-lab/#build) | 42 关搭积木送信，有往返渡船、盖章换向的转台和双层拱廊。第 11、20、32 关另有可选进阶邮单，可以挑战五件送达、倒序双章和昼夜往返。普通图纸与进阶图纸分别保存，均可分享试送。 |
+| [阿米搭搭乐](https://cherler.github.io/xiamimate-game-agent-lab/#build) | 42 关搭积木送信。主线可以择港过海、修复盖章后中断的邮路、同步两座转台，或从同一座拱廊的两层往返。第 11、20、32 关另有可选进阶邮单。普通图纸与进阶图纸分别保存，均可分享试送。 |
 
 疾行从晨光车站出发，跑过 2,400 米进入厦门赛段。也可以直接选 [环岛路](https://cherler.github.io/xiamimate-game-agent-lab/#runner?route=huandao)、[海滨栈道](https://cherler.github.io/xiamimate-game-agent-lab/#runner?route=boardwalk)、[林海线](https://cherler.github.io/xiamimate-game-agent-lab/#runner?route=shanhai) 起跑。三个赛段分别围绕连续换道、沿栈道守线和山道折返设计。海岸与步道景观是原创绘制的游戏化取景。参考 [环岛路黄厝段景观](https://news.xmnn.cn/xmxw/202308/t20230831_99341.html) 和 [林海线开放报道](https://news.xmnn.cn/xmxw/202301/t20230108_58165.html)。
 

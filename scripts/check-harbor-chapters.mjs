@@ -3,7 +3,7 @@ import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {chromium} from './playwright.mjs';
 import {project} from './paths.mjs';
-import {HARBOR_LEVELS} from '../src/harbor-levels.mjs';
+import {HARBOR_LEVELS,harborLevel,teachesConnection} from '../src/harbor-levels.mjs';
 import {decodePlan,delivery,encodePlan,starter} from '../src/harbor.mjs';
 import {projection,screenCell,deliveryProgress} from '../web/harbor-art.mjs';
 import {harborSolutions} from '../test/fixtures/harbor-post-routes.mjs';
@@ -26,7 +26,7 @@ async function newPlayer(){
 }
 const byStage=(page,n)=>page.locator('#build[data-level="'+n+'"] .harbor-board').waitFor();
 async function stored(page,key){return page.evaluate(k=>localStorage.getItem('gameplay-v1:'+k),key);}
-const planKey=n=>n===1?'harbor-plan':'harbor-plan-'+n;
+const planKey=n=>n===1?'harbor-plan':'harbor-plan-'+n+(harborLevel(n).edition===2?'-v2':'');
 async function tapCell(page,level,tile){
   const box=await page.locator('.harbor-board').boundingBox();
   const pt=screenCell(projection(box.width,box.height,level),tile.x,tile.y);
@@ -74,7 +74,7 @@ try{
       await page.setViewportSize(mobile.viewport);await page.clock.runFor(64);
     }
     await fitSolution(page,level,target);
-    assert.ok(await page.locator('.harbor-test.route-ready').isVisible());
+    assert.equal(await page.locator('.harbor-test.route-ready').isVisible(),teachesConnection(level));
     assert.ok(await page.locator('.harbor-notice.signed').isHidden());
     await page.locator('.harbor-test').tap();
     let elapsed=0;
@@ -109,6 +109,7 @@ try{
   await page.locator('.harbor-share').tap();
   const share=new URL(await page.evaluate(()=>window.testSharedHarbor));
   assert.equal(new URLSearchParams(share.hash.split('?')[1]).get('level'),String(last));
+  assert.equal(new URLSearchParams(share.hash.split('?')[1]).get('v'),'2');
   const friend=await newPlayer();await friend.emulateMedia({reducedMotion:'reduce'});await friend.goto(base+share.hash);await byStage(friend,last);
   await friend.locator('.harbor-home').waitFor();await friend.locator('.harbor-test').tap();await friend.clock.runFor(18000);
   assert.equal(await friend.locator('#build').getAttribute('data-phase'),'delivered');

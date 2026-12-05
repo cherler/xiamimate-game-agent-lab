@@ -1,4 +1,4 @@
-import {COLS, ROWS, PARTS, starter, inside, fixed, partAt, placementError, delivery, encodePlan, decodePlan, kitTypes, supply, sameCell,harborServices} from '../src/harbor.mjs';
+import {COLS, ROWS, PARTS, starter, inside, fixed, partAt, placementError, delivery, encodePlan, decodePlan, kitTypes, supply, sameCell,harborServices,ferryLanding} from '../src/harbor.mjs';
 import {HARBOR_LEVELS,FIRST_HARBOR,harborLevel,firstEdition,teachesConnection,hasRouteTools} from '../src/harbor-levels.mjs';
 import {commissions,commissionBoard,mailTrip} from '../src/harbor-commissions.mjs';
 import {projection,pickCell,drawHarbor,partIcon,courierPose,deliveryProgress,deliveryLights,SIGN_AT,CELEBRATION_END} from './harbor-art.mjs';
@@ -82,7 +82,7 @@ function mount(){
     const icon=document.createElement('canvas');icon.setAttribute('aria-hidden','true');
     const count=document.createElement('small');count.className='harbor-stock';count.hidden=!level.kit;
     b.append(icon,shortNames[type]||name,count);$('.harbor-palette').append(b);
-    b.onclick=e=>{if(e.detail===0)pickStock(type);};
+    b.onclick=e=>{if(e.detail===0&&pickStock(type)>=0){focusCell={...plan[selected]};canvas.focus({preventScroll:true});}};
   }
   $('[data-act="turn"]').onclick=rotate;
   $('[data-act="remove"]').onclick=remove;
@@ -164,9 +164,9 @@ function controls(){
   }
   const pieces=root.querySelectorAll('[data-part]');
   for(const b of pieces){
-    const chosen=b.dataset.part===tool,icon=b.querySelector('canvas');
-    const r=((chosen?rotation:0)+(b.dataset.part==='dial'?previewMark:0))%4;
     const left=supply(level,plan,b.dataset.part);
+    const chosen=selected<0&&!trial&&left>0&&b.dataset.part===tool,icon=b.querySelector('canvas');
+    const r=((chosen?rotation:0)+(b.dataset.part==='dial'?previewMark:0))%4;
     const onBoard=hasRouteTools(level)&&left===0&&level.kit[b.dataset.part]>0;
     b.setAttribute('aria-pressed',String(chosen));b.disabled=!!trial||left<=0&&!onBoard;
     if(level.kit){
@@ -237,22 +237,29 @@ function pickStock(type){
   }
   choose(type);return -1;
 }
+// Both portrait and landscape projections keep the same diagonal quadrants.
+const headings=['↘ 右下','↙ 左下','↖ 左上','↗ 右上'];
+function ferryHeading(boat){
+  const far=ferryLanding(level,boat);
+  const service=harborServices(level,previewMark||stamped);
+  return '船头 '+headings[boat.r]+' · '+(!far?'未对准渡口':service.ferries?'已对准对岸':'开航后可渡');
+}
 function select(index){
   selected=index;tool=plan[index].type;rotation=plan[index].r;ghost=null;
-  message(PARTS[tool]+' · 拖动可移位');controls();paint();
+  message(tool==='ferry'?ferryHeading(plan[index]):PARTS[tool]+' · 拖动可移位');controls();paint();
 }
 function rotate(){
   if(trial)return;
   if(selected<0){
     rotation=(rotation+1)%4;
     if(ghost)preview(ghost.part,-1);
-    message(PARTS[tool]+'已转向');controls();paint();return;
+    message(tool==='ferry'?'船头 '+headings[rotation]:PARTS[tool]+'已转向');controls();paint();return;
   }
   const original=plan[selected];
   for(let step=1;step<4;step++){
     const next={...original,r:(original.r+step)%4};
     if(!placementError(plan,next,selected,level)){
-      change(plan.map((p,i)=>i===selected?next:p),selected,'已转向',true);return;
+      change(plan.map((p,i)=>i===selected?next:p),selected,next.type==='ferry'?ferryHeading(next):'已转向',true);return;
     }
   }
   message('这里没有转向空间');
@@ -289,7 +296,7 @@ function down(e){
   e.preventDefault();keyboard=false;
   const tile=cellAt(e);
   let stockIndex=-1;
-  if(button){stockIndex=pickStock(button.dataset.part);button.focus({preventScroll:true});}
+  if(button){stockIndex=pickStock(button.dataset.part);(stockIndex>=0?canvas:button).focus({preventScroll:true});}
   else {
     canvas.focus({preventScroll:true});
     if(!inside(tile.x,tile.y))return;

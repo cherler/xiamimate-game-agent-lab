@@ -224,23 +224,35 @@ function courier(c,x,y,walk,facing,cheer=0){
   c.restore();
 }
 function highlight(c,v,tile,color,fill) {poly(c,corners(v,tile.x,tile.y,RISE*elevation(v.level,tile.x,tile.y)),fill,color,2.8);}
-function canvasBoat(c,direction=1,mooredForNight=false){
-  c.save();c.scale(direction,1);
-  oval(c,0,3,12,3,'#51889266');
-  poly(c,[[-14,-3],[14,-4],[9,3],[-8,4]],'#bd7248','#754e40',1.1);
-  line(c,[[-11,-2],[11,-3]],'#ffe2a4',2);
-  line(c,[[-2,-3],[-2,-24]],'#5e6050',1.8);
-  if(mooredForNight){
-    line(c,[[-8,-8],[6,-8]],'#cfbca7',3.3);
+function canvasBoat(c,facing,furled=false){
+  const length=Math.hypot(...facing),fx=facing[0]/length,fy=facing[1]/length;
+  const at=(fore,side,z=0)=>[fx*fore-fy*side,fy*fore+fx*side-z];
+  const rim=[[-12,-4],[-5,-6],[6,-5],[16,0],[6,5],[-5,6],[-12,4]];
+  c.save();
+  poly(c,rim.map(([a,b])=>at(a,b,-3)),'#51889266');
+  poly(c,rim.map(([a,b])=>at(a,b,0)),'#925738','#66493c',1.3);
+  poly(c,rim.map(([a,b])=>at(a,b,3.1)),'#f0ce90','#795940',1.1);
+  line(c,[at(-11,-4,4),at(-11,4,4)],'#734938',2.2);
+  const mast=at(-3,0,4),peak=at(-3,0,25);
+  line(c,[mast,peak],'#485748',1.85);
+  if(furled){
+    line(c,[at(-9,0,10),at(5,0,10)],'#876b56',3.6);
+    line(c,[at(-9,0,11),at(5,0,11)],'#f9dfaa',2.5);
   }else{
-    poly(c,[[0,-23],[10,-7],[0,-8]],'#fff0c1','#b98458',.8);
-    poly(c,[[-4,-21],[-11,-8],[-4,-9]],'#df7258');
+    poly(c,[at(-2,0,23),at(9,0,7),at(-2,0,8)],'#fff0bf','#ae8057',.85);
+    poly(c,[at(-5,0,21),at(-12,0,7),at(-5,0,8)],'#d96c51');
   }
+  poly(c,[peak,at(4,0,24),at(-3,0,21)],'#e48453','#96573e',.65);
+  // A pointed coral bow and a square transom stay visible with the sails furled.
+  poly(c,[at(6,-4,3.4),at(16,0,3.4),at(6,4,3.4),at(8,0,3.4)],'#de6346','#794b40',.85);
   c.restore();
 }
-function sailArrow(c,v,p){
+function sailArrow(c,v,p,selected=false){
   const [dx,dy]=dirs[p.r],at=(t,side)=>point(v,p.x+dx*t-dy*side,p.y+dy*t+dx*side);
-  poly(c,[at(.61,0),at(.34,-.13),at(.37,0),at(.34,.13)],'#fff1ac','#427c79',1.3);
+  if(selected){
+    const tip=at(.69,0),arrow=[tip,at(.43,-.16),at(.46,-.052),at(.3,-.052),at(.3,.052),at(.46,.052),at(.43,.16)];
+    poly(c,arrow,'#fff1ac','#314d54',3);poly(c,arrow,'#ffcb62','#fff3bf',.9);
+  }else poly(c,[at(.61,0),at(.34,-.13),at(.37,0),at(.34,.13)],'#fff1ac','#427c79',1.3);
 }
 function quaySignal(c,center,open){
   const [x,y]=center;
@@ -250,8 +262,8 @@ function quaySignal(c,center,open){
   oval(c,...end,1.4,1.4,'#fff0bf');
 }
 function mechanism(c,v,p,turns){
-  const center=point(v,p.x,p.y),[dx,dy]=dirs[p.r];
-  if(p.type==='ferry'){sailArrow(c,v,p);c.save();c.translate(...center);canvasBoat(c,Math.sign(dx*v.u[0]+dy*v.v[0]));c.restore();return;}
+  const center=point(v,p.x,p.y);
+  if(p.type==='ferry'){c.save();c.translate(...center);canvasBoat(c,point(v,...dirs[p.r]));c.restore();sailArrow(c,v,p);return;}
   if(p.type==='dial'){
     const angle=(p.r+turns)*Math.PI/2;
     const exit=(a)=>point(v,p.x+.49*Math.cos(a),p.y+.49*Math.sin(a),2);
@@ -509,15 +521,26 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
       const ride=p.type==='post'?null:level.via?.[p.type==='pier'?level.stamps.length:p.number-1];
       if(ride)routeTicket(c,ride);
     }else if(p.type==='ferry'){
-      const far=ferryLanding(level,p),boat=traveler?.boat||p,heading=point(v,...dirs[p.r])[0];
-      if(far&&ferriesOpen){
-        c.setLineDash([1,7]);line(c,[point(v,p.x,p.y),point(v,far.x,far.y)],'#e3fbeb',2);c.setLineDash([]);
+      const far=ferryLanding(level,p),boat=traveler?.boat||p,isSelected=plan[selected]===p;
+      const heading=point(v,...dirs[p.r]);
+      if(far&&(ferriesOpen||isSelected)){
+        const route=[point(v,p.x,p.y),point(v,far.x,far.y)];
+        c.setLineDash(isSelected?[4,4]:[1,7]);
+        if(isSelected)line(c,route,'#405860',3.7);
+        line(c,route,isSelected?'#ffe5a2':'#e3fbeb',isSelected?1.9:2);c.setLineDash([]);
+        if(isSelected){
+          const [x,y]=route[1];c.beginPath();c.ellipse(x,y,12,6,0,0,tau);
+          c.strokeStyle='#915f35';c.lineWidth=3;c.stroke();c.strokeStyle='#ffe5a2';c.lineWidth=1.5;c.stroke();
+        }
       }
       for(const dock of [p,far].filter(Boolean)){
         const at=point(v,dock.x,dock.y);line(c,[[at[0]-9,at[1]+2],[at[0]+9,at[1]+2]],'#a3764c',4);
       }
-      if(ferriesOpen)sailArrow(c,v,p);
-      if(!traveler?.sailing){c.translate(...point(v,boat.x,boat.y));canvasBoat(c,Math.sign(heading),!ferriesOpen);}
+      if(!traveler?.sailing){
+        c.save();c.translate(...point(v,boat.x,boat.y));
+        canvasBoat(c,far&&sameCell(boat,far)?heading.map(n=>-n):heading,!ferriesOpen);c.restore();
+      }
+      if(ferriesOpen&&!isSelected)sailArrow(c,v,p);
     }else boardPiece(c,v,p,gatesLit,quiet?0:traveler?.pulse,turns);
     c.restore();
   }
@@ -538,11 +561,15 @@ export function drawHarbor(c,w,h,v,{plan,ghost,selected,gap,traveler,travelClock
   if(!receipt&&traveler&&traveler.size>0){
     c.save();c.translate(...point(v,traveler.x,traveler.y,traveler.lift));
     const facing=point(v,...traveler.heading);
-    if(traveler.sailing){const bow=Math.sign(facing[0]);canvasBoat(c,bow);c.translate(3*bow,-3);}
+    if(traveler.sailing){canvasBoat(c,facing);c.translate(2*Math.sign(facing[0]),-3);}
     c.scale(traveler.size,traveler.size);courier(c,0,0,traveler.sailing?0:travelClock,facing);
     if(service==='night'&&sameCell(traveler,level.pier))letter(c,6,-24,.12);
     c.restore();
     if(traveler.under)arcade(c,v,traveler.under,true);
+  }
+  if(plan[selected]?.type==='ferry'&&!ghost){
+    const boat=plan[selected];c.save();c.translate(0,-RISE*elevation(level,boat.x,boat.y));
+    sailArrow(c,v,boat,true);c.restore();
   }
   if(ghost&&!ghost.error){
     const p=ghost.part;c.save();c.translate(0,-RISE*elevation(level,p.x,p.y));c.globalAlpha=.68;

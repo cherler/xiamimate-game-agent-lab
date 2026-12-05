@@ -6,7 +6,7 @@ const games={
  snake:()=>import('./snake-arcade.mjs'),pong:()=>import('./pong-arcade.mjs'),cards:()=>import('./strategy-ui.mjs'),chess:()=>import('./chess-ui.mjs'),
  rescue:()=>import('./rescue-ui.mjs'),kart:()=>import('./kart-ui.mjs'),dance:()=>import('./dance-ui.mjs'),
  runner:()=>import('./runner-ui.mjs'),ink:()=>import('./ink-ui.mjs'),bubble:()=>import('./bubble-ui.mjs'),
- fruit:()=>import('./fruit-ui.mjs'),build:()=>import('./harbor-ui.mjs')
+ fruit:()=>import('./fruit-ui.mjs'),build:()=>import('./harbor-ui.mjs'),spirit:()=>import('./spirit-ui.mjs')
 };
 const roots={snake:'arcade',pong:'arcade',cards:'strategy',chess:'strategy',bubble:'bubble-root'};
 const $=id=>document.getElementById(id);

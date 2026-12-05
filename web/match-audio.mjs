@@ -15,6 +15,15 @@ function tone(context, bus, at, wave, startHz, endHz, duration, volume) {
 }
 
 const cues = {
+  'spirit-gather':  [[0,'sine',137,237,.39,.12],[.10,'triangle',339,455,.31,.07]],
+  'spirit-ignite':  [[0,'triangle',130,258,.32,.11],[.15,'sine',320,510,.21,.08]],
+  'spirit-ready':   [[0,'sine',659,784,.17,.09]],
+  'spirit-miss':    [[0,'triangle',255,126,.14,.085]],
+  'spirit-launch':  [[0,'triangle',660,203,.32,.13],[.03,'sine',170,90,.19,.10]],
+  'spirit-flare':   [[0,'triangle',157,65,.23,.15]],
+  'spirit-bloom':   [[0,'triangle',176,66,.25,.14],[.13,'sine',523,659,.22,.10],[.27,'sine',784,988,.31,.08]],
+  'spirit-capture': [[0,'sine',196,98,.32,.16],[.12,'triangle',392,523,.25,.095],[.38,'sine',659,988,.48,.10]],
+  'spirit-stamp':   [[0,'triangle',587,587,.13,.10],[.14,'sine',740,740,.15,.10],[.29,'sine',880,880,.30,.11],[.30,'sine',1175,1175,.38,.065]],
   'fruit-slice':       [[0, 'triangle', 1150, 240, .065, .09], [.025, 'sine', 470, 650, .08, .07]],
   'fruit-juice':       [[0, 'sine', 660, 880, .10, .11], [.07, 'sine', 880, 1100, .09, .095], [.14, 'sine', 1100, 1320, .15, .085]],
   'harbor-fit':        [[0, 'triangle', 430, 250, .07, .10], [.04, 'sine', 700, 680, .06, .065]],

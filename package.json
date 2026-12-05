@@ -39,6 +39,7 @@
     "check:chess-screen": "node scripts/check-chess-screen.mjs",
     "check:chess-phase": "node scripts/check-chess-phase-browser.mjs",
     "check:motion": "node scripts/check-motion-browser.mjs",
+    "check:spirit": "node scripts/check-spirit.mjs",
     "check:music": "node scripts/check-music-browser.mjs",
     "check:mobile": "node scripts/check-mobile-screen-browser.mjs",
     "check:kart-motion": "node scripts/check-kart-motion-browser.mjs",
@@ -60,6 +61,7 @@
     "esbuild": "0.28.2"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.3.0",
     "peerjs": "^1.5.5"
   },
   "license": "PolyForm-Noncommercial-1.0.0"

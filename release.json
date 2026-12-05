@@ -1,8 +1,8 @@
 {
-  "source": "ea37649b2c328e5ed222e1c1164e64cebfac68cb",
+  "source": "95e22d7c8388c0b535750ee84f9f20c08f12948e",
   "channel": "main",
-  "previousPages": "6197159ee6dff16bf66552dfdd2129974fb0f7e3",
-  "createdAt": "2026-12-05T02:46:26.478Z",
+  "previousPages": "0fe99f57821b3328609bf1c1604ce6c2d35c1725",
+  "createdAt": "2026-12-05T04:52:30.586Z",
   "games": [
     "snake",
     "pong",
@@ -15,6 +15,7 @@
     "ink",
     "bubble",
     "fruit",
-    "build"
+    "build",
+    "spirit"
   ]
 }

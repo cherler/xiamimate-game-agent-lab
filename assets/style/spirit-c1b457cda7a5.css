@@ -1,0 +1,108 @@
+#spirit {min-width:0}
+#spirit[hidden],#spirit [hidden]{display:none!important}
+.spirit-field{
+  position:relative;isolation:isolate;overflow:hidden;width:min(100%,1120px);height:min(74dvh,735px);min-height:350px;margin:auto;
+  color:#fff4db;background:#938b74 center center/cover no-repeat;border:1px solid #56615388;border-radius:15px;
+  font-family:system-ui,"PingFang SC",sans-serif;box-shadow:0 12px 32px #363a391c
+}
+.spirit-field>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#spirit-field{touch-action:none;cursor:crosshair}
+#spirit-field:focus-visible{outline:2px solid #fff4b4;outline-offset:-4px}
+.spirit-head{position:absolute;inset:0 0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:clamp(12px,3vw,31px);color:#fff4de;background:linear-gradient(180deg,#252e3491,transparent);pointer-events:none}
+.spirit-place{display:flex;align-items:center;gap:10px;text-shadow:0 2px 5px #242f38}
+.spirit-place>span{font:clamp(24px,3vw,38px)/1 Georgia,serif;color:#ffe9ad}
+.spirit-place h1{margin:0;color:inherit;white-space:nowrap;font-family:"Songti SC","STSong",Georgia,serif;font-size:clamp(22px,3vw,37px);line-height:1.15;letter-spacing:.09em}
+.spirit-tools,.spirit-spells{display:flex;align-items:center;gap:8px}
+.spirit-field button,#spirit-journal button{appearance:none;box-sizing:border-box;cursor:pointer;font-family:inherit;line-height:1.2;font-weight:650;color:#fff2d8}
+.spirit-tools button,.spirit-spells button{pointer-events:auto;min-height:42px;border:1px solid #dacdaa92;background:#273c3cdb;box-shadow:0 2px 6px #21313326}
+.spirit-tools button{padding:8px 13px;border-radius:8px;font-size:13px}
+.spirit-tools b{font-size:12px;margin-left:4px;color:#efcf96;font-variant-numeric:tabular-nums}
+#spirit-camera[aria-pressed=true]{border-color:#a7edc9;background:#294c42}
+.spirit-dock{position:absolute;bottom:max(15px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:10px;pointer-events:none;width:max-content;max-width:96%}
+#spirit-hint{min-height:23px;margin:0;padding:5px 13px;border-radius:16px;color:#fffae9;background:#263a39df;font-size:clamp(12px,1.4vw,15px);font-weight:600;line-height:1.3;text-align:center}
+#spirit-hint:empty{visibility:hidden}
+.spirit-spells{padding:6px;border:1px solid #ebce91a1;border-radius:15px;background:#223431e8}
+.spirit-spells button{display:flex;align-items:center;gap:7px;min-height:43px;padding:7px 17px;border:1px solid transparent;border-radius:9px;background:transparent;font-size:16px;letter-spacing:.05em}
+.spirit-spells button i{font:26px/.8 Georgia,serif;color:#a7eacb}.spirit-spells [data-spell=ember] i{color:#ffb676}
+.spirit-spells small{color:#c3c8b6;font-size:11px}.spirit-spells [aria-pressed=true]{background:#406257;border-color:#aed1ac}
+.spirit-spells [data-spell=ember][aria-pressed=true]{background:#76503d;border-color:#ebc08c}
+.spirit-field button:hover,#spirit-journal button:hover{filter:brightness(1.12)}
+.spirit-field button:focus-visible,#spirit-journal button:focus-visible{outline:3px solid #ffda8f;outline-offset:2px}
+.spirit-finished .spirit-dock{display:none}
+#spirit-result,#spirit-journal{color:#ffefd1;border:1px solid #d7b681;border-radius:16px;background:#28413ef5;box-shadow:0 12px 50px #172a2c55;text-align:center}
+#spirit-result{position:absolute;top:50%;left:50%;transform:translate(-50%,-47%);width:clamp(190px,33%,275px);display:grid;justify-items:center;padding:13px 18px 18px;animation:spirit-arrive .40s ease-out}
+#spirit-result canvas{width:clamp(76px,15vh,120px);height:auto}
+#spirit-result small,#spirit-journal small{font-size:12px;color:#e1c99d}
+#spirit-result h2,#spirit-journal h2{color:#fff0d4;margin:5px 0 12px;font:700 clamp(22px,4vh,32px)/1.18 "Songti SC","STSong",Georgia,serif;letter-spacing:.12em}
+#spirit-next{padding:8px 22px;min-height:41px;border-radius:22px;border:1px solid #f4d593;color:#2d453d;background:#edcf97}
+#spirit-journal{padding:18px;width:min(370px,90vw)}
+#spirit-journal::backdrop{background:#192d328f}
+#spirit-journal header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#spirit-journal h2{margin:0;font-size:23px}
+#spirit-log-close{background:transparent;border:0;font-size:26px;min-width:42px;min-height:42px}
+.spirit-pages{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.spirit-pages button{background:#324e48;border:1px solid #d7b68177;border-radius:10px;display:grid;justify-items:center;gap:4px;color:#fff0d4;padding-block:6px 12px}
+.spirit-pages button:disabled{background:transparent;border-color:transparent;cursor:default}
+.spirit-pages canvas{width:clamp(65px,22vw,98px);height:auto}
+.spirit-settings{display:none}
+body.game-screen #spirit:not([hidden]){flex:1;min-height:0;display:flex}
+body.game-screen .spirit-field{height:100%;min-height:0;max-width:none;border:0;border-radius:0}
+@keyframes spirit-arrive{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
+@media(max-width:540px){.spirit-head{padding:11px 9px}.spirit-place{gap:4px}.spirit-place h1{font-size:21px}.spirit-place>span{font-size:22px}.spirit-tools{gap:5px}.spirit-tools button{padding:6px 8px;font-size:12px}.spirit-dock{bottom:max(15px,env(safe-area-inset-bottom))}.spirit-spells button{min-height:46px}}
+@media(max-height:450px){.spirit-field{min-height:220px}.spirit-head{padding:5px 12px}.spirit-dock{bottom:5px;gap:3px}.spirit-spells{padding:2px}.spirit-spells button,.spirit-tools button{min-height:34px}}
+@media(prefers-reduced-motion:reduce){#spirit-result{animation:none}}
+
+.spirit-controls{display:grid;justify-items:end;gap:5px;max-width:62%}
+#spirit-camera-status{max-width:100%;padding:4px 9px;border-radius:8px;background:#243936ea;color:#fff1d4;font:600 12px/1.35 system-ui;text-align:right}
+#spirit[data-camera=live][data-hand=true] #spirit-camera-status{border-left:3px solid #9ce5c4}
+
+.spirit-spells [data-spell=frost] i{color:#a8ebff}
+.spirit-spells [data-spell=frost][aria-pressed=true]{background:#366579;border-color:#afddeb}
+.spirit-spells [data-spell=arc] i{color:#ebc1ff}
+.spirit-spells [data-spell=arc][aria-pressed=true]{background:#62496c;border-color:#e1b9ec}
+@media(max-width:540px){#spirit[data-encounter="4"] .spirit-spells button{gap:4px;padding-inline:9px}}
+
+.spirit-field{--field-edge:clamp(10px,2.6vw,28px);--guide-top:clamp(72px,10vh,90px)}
+.spirit-viewfinder{
+  --camera-ratio:1.33333;position:absolute;right:var(--field-edge);top:calc(var(--guide-top) + 12px);
+  width:min(clamp(83px,24vw,146px),calc(clamp(76px,15vh,112px) * var(--camera-ratio)));aspect-ratio:var(--camera-ratio);
+  box-sizing:content-box;overflow:hidden;border:2px solid #ddcba4;border-radius:10px;
+  background:#253634;box-shadow:0 2px 9px #16252c66;pointer-events:none
+}
+.spirit-viewfinder video{display:block;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.spirit-fingertip{position:absolute;width:7px;height:7px;margin:-4.5px;border:1px solid #fff1be;border-radius:50%;background:#f4c97c;box-shadow:0 0 0 2px #284654}
+#spirit-arrival{position:absolute;top:var(--guide-top);left:var(--field-edge);max-width:min(26em,59%);margin:0;padding:6px 10px;color:#fff3d7;text-align:left;background:#203735e3;border-left:2px solid #e4ba79;font:500 clamp(12px,1.5vw,14px)/1.55 "Songti SC",Georgia,serif;pointer-events:none}
+.spirit-prompts{display:flex;align-items:center;justify-content:center;gap:7px;max-width:100%}
+#spirit-demo{flex:none;min-height:37px;padding:4px 10px;color:#f8e4b7;border:1px solid #dfc591a8;border-radius:14px;background:#263b39ed;font-size:12px;pointer-events:auto}
+#spirit-demo span{font-size:16px;vertical-align:-1px}
+#spirit-demo[aria-expanded=true]{display:none}
+.spirit-guide{position:absolute;left:var(--field-edge);top:var(--guide-top);width:clamp(165px,45%,228px);padding:5px 8px 7px;box-sizing:border-box;pointer-events:none;
+  color:#f7e5bd;background:#253c3bf5;border:1px solid #c0a87a;border-radius:8px;box-shadow:0 3px 10px #20302a36}
+.spirit-guide header{display:flex;align-items:center;justify-content:space-between;min-height:20px;padding-left:4px}
+.spirit-guide strong{font:650 13px/1.2 "Songti SC",Georgia,serif;letter-spacing:.10em}
+.spirit-guide header button{pointer-events:auto;min-height:31px;min-width:34px;margin:-3px -4px -5px 0;background:transparent;border:0;font-size:20px}
+.spirit-guide canvas{display:block;width:100%;height:auto}
+.spirit-guide ol{display:flex;justify-content:space-between;gap:2px;margin:0;padding:0;list-style:none}
+.spirit-guide li{flex:1;text-align:center;padding-top:3px;border-top:2px solid #718179;color:#d3d8c9;white-space:nowrap;font-size:10px}
+.spirit-guide li.current{border-color:#ffda8a;color:#ffe8af}
+#spirit-note{max-width:23em;margin:0 0 14px;color:#f2e3c7;font:500 14px/1.55 "Songti SC",Georgia,serif;text-wrap:pretty}
+#spirit-journal{width:min(550px,91vw);max-height:82dvh;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain}
+.spirit-pages{display:block;text-align:left}
+.spirit-pages h3{margin:12px 0 7px;padding-bottom:5px;border-bottom:1px solid #d2ba885b;color:#edd7ab;font:600 16px/1.35 "Songti SC",Georgia,serif}
+.spirit-journal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.spirit-journal-grid button{align-content:start;min-width:0;padding:5px}
+.spirit-pages p{margin:1px 3px 5px;font:400 12px/1.45 system-ui;color:#e1e1cd;text-align:left}
+.spirit-pages canvas{width:min(100%,58px)}
+@media(max-width:540px){
+  .spirit-journal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .spirit-field{--guide-top:63px}.spirit-viewfinder{top:80px}
+  .spirit-head{align-items:flex-start}.spirit-prompts{gap:4px}
+  #spirit-hint{padding:5px 8px}#spirit-demo{padding:4px 7px}
+}
+@media(max-height:450px){
+  .spirit-field{--guide-top:48px}.spirit-viewfinder{top:64px}
+  .spirit-guide{width:155px}.spirit-guide header{min-height:15px}
+  #spirit-result{padding:5px 14px 8px}#spirit-result canvas{width:56px}#spirit-note{margin-bottom:6px;font-size:12px}
+  #spirit-result h2{margin:0 0 4px;font-size:20px}#spirit-demo{min-height:28px}
+}
+
+.spirit-field:has(.spirit-guide:not([hidden])) #spirit-arrival{visibility:hidden}

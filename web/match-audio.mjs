@@ -15,6 +15,11 @@ function tone(context, bus, at, wave, startHz, endHz, duration, volume) {
 }
 
 const cues = {
+  'spirit-echo':    [[0,'sine',440,437,.24,.046],[.50,'sine',660,656,.32,.042]],
+  'spirit-knock':   [[0,'triangle',235,150,.15,.065]],
+  'spirit-kindle':  [[0,'sine',392,522,.16,.068],[.13,'sine',658,658,.24,.060]],
+  'spirit-harbor':  [[0,'sine',392,392,.42,.065],[.18,'sine',494,494,.45,.066],[.42,'sine',587,587,.66,.072]],
+  'spirit-reunion': [[0,'sine',196,262,.60,.085],[.44,'sine',294,247,.60,.070],[1.13,'sine',220,330,.56,.085],[1.52,'sine',392,392,.65,.060]],
   'spirit-chill':   [[0,'sine',466,932,.23,.075],[.12,'triangle',1175,1568,.24,.06]],
   'spirit-frozen':  [[0,'triangle',988,1568,.09,.09],[.07,'sine',1397,1397,.32,.08],[.12,'sine',1865,1865,.42,.055]],
   'spirit-thaw':    [[0,'sine',988,392,.28,.065]],

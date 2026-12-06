@@ -1,21 +1,7 @@
+import {shoreObjects,voyagePalettes,voyageSpirit,whaleReunion} from './spirit-voyage-art.mjs';
+import {oval,poly,line,ring,light,spark} from './spirit-drawing.mjs';
 import {aimedAtTarget,atReceiver,beacons,charge,clamp,encounters,freezeSeconds,nest,sealable,spiritPosition} from '../src/spirit.mjs';
 const TAU=Math.PI*2, green=['#365853','#699484','#a2c4a4','#d4deb2','#5e877d'], gold=['#674653','#ad715d','#e6a767','#ffe29b','#855964'];
-function oval(c,x,y,rx,ry,color,angle=0){
-  if(rx<=0||ry<=0)return;c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,angle,0,TAU);c.fill();
-}
-function poly(c,pts,color){
-  c.fillStyle=color;c.beginPath();c.moveTo(...pts[0]);for(const p of pts.slice(1))c.lineTo(...p);c.closePath();c.fill();
-}
-function line(c,pts,color,w=1){
-  c.beginPath();c.moveTo(...pts[0]);for(const p of pts.slice(1))c.lineTo(...p);c.strokeStyle=color;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.stroke();
-}
-function ring(c,x,y,rx,ry,color,w=1,start=0,end=TAU,angle=0){
-  if(rx<=0||ry<=0)return;c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.ellipse(x,y,rx,ry,angle,start,end);c.stroke();
-}
-function light(c,x,y,r,inner,outer){
-  const grad=c.createRadialGradient(x,y,0,x,y,Math.max(1,r));grad.addColorStop(0,inner);grad.addColorStop(1,outer);oval(c,x,y,r,r,grad);
-}
-function spark(c,x,y,r,color){poly(c,[[x,y-r],[x+r*.22,y-r*.22],[x+r*.7,y],[x+r*.22,y+r*.22],[x,y+r],[x-r*.22,y+r*.22],[x-r*.7,y],[x-r*.22,y-r*.22]],color);}
 function shard(c,x,y,r,a,palette=green){
   c.save();c.translate(x,y);c.rotate(a);c.scale(r,r);
   poly(c,[[-1,.3],[-.63,-.65],[.12,-.91],[.86,-.35],[1,.45],[.16,.82]],palette[0]);
@@ -51,6 +37,8 @@ function tideSpirit(c,x,y,size,index,t,emotion){
 }
 // The same hand-drawn specimen is used in the field, on the seal and inside the journal.
 export function specimen(c,x,y,size,index,t,emotion='idle',reduced=false){
+  const {kind}=encounters[index];
+  if(kind){voyageSpirit(c,x,y,size,kind,reduced?0:t,emotion);return;}
   if(index>=2){tideSpirit(c,x,y,size,index,reduced?0:t,emotion);return;}
   const pal=index?gold:green;
   const bob=reduced?0:Math.sin(t*3.5)*.047;
@@ -124,7 +112,7 @@ function shellBreak(c,x,y,u,t,reduced,index){
   for(let i=0;i<(reduced?4:8);i++){
     const a=-Math.PI*.91+i*.37,dx=Math.cos(a)*u*(.052+k*(reduced ? .085:.17)),
       dy=Math.sin(a)*u*(.045+k*.14)+age*age*u*.115;
-    shard(c,x+dx,y+dy,u*(.024+i%3*.007)*(1-age*.42),a+k*(i%2?2:-2),[green,gold,ice,storm][index]);
+    shard(c,x+dx,y+dy,u*(.024+i%3*.007)*(1-age*.42),a+k*(i%2?2:-2),(voyagePalettes[encounters[index].kind]||[green,gold,ice,storm][index]));
     if(i%2===0)spark(c,x+dx*.83,y+dy*.86,u*.012*(1-age),'#fff7c6');
   }c.restore();
 }
@@ -166,9 +154,9 @@ function lightning(c,a,b,t,width){
   }
   line(c,pts,'#695885',width*2.6);line(c,pts,'#cfb3ff',width*1.5);line(c,pts,'#fff5d8',Math.max(1,width*.58));
 }
-function tidalScene(c,g,w,h,u,t,live){
-  const chapter=encounters[g.index];if(!chapter.tide)return;
-  c.save();c.globalAlpha=live ? .70 : 1;
+function tidalScene(c,g,w,h,u,t){
+  const chapter=encounters[g.index];if(!chapter.tide||g.kind)return;
+  c.save();
   const grad=c.createLinearGradient(0,0,0,h);
   grad.addColorStop(0,chapter.beacons?'#24244978':'#2c677140');grad.addColorStop(1,chapter.beacons?'#666a9b52':'#68cdd27a');
   c.fillStyle=grad;c.fillRect(0,0,w,h);
@@ -194,7 +182,7 @@ function tidalScene(c,g,w,h,u,t,live){
 }
 function effects(c,g,w,h,u,reduced){
   const f=g.lastFx;if(!f)return;
-  const age=g.time-f.start,fire=['bloom','flare'].includes(f.type),cap=f.type==='capture';
+  const age=g.time-f.start,fire=['bloom','flare','kindle','awaken'].includes(f.type),cap=f.type==='capture';
   const life=cap?1.48:fire ? .87:.55;if(age>life||f.type==='launch')return;
   const k=age/life,x=f.at.x*w,y=f.at.y*h;
   c.save();c.globalAlpha=1-k;
@@ -234,17 +222,18 @@ function effects(c,g,w,h,u,reduced){
 export function paintField(c,g,w,h,{live,hover,hand,reduced}) {
   const u=Math.min(w,h),t=g.time,motion=reduced?0:t,p=charge(g);
   c.clearRect(0,0,w,h);
-  if(live){c.fillStyle='#122a302d';c.fillRect(0,0,w,h);}
   if(p){c.fillStyle='rgba(19,38,51,'+p*.19+')';c.fillRect(0,0,w,h);}
   const edge=c.createLinearGradient(0,h*.68,0,h);edge.addColorStop(0,'#14272b00');edge.addColorStop(1,'#1b303456');c.fillStyle=edge;c.fillRect(0,h*.68,w,h*.32);
-  tidalScene(c,g,w,h,u,motion,live);
+  tidalScene(c,g,w,h,u,motion);
+  shoreObjects(c,g,w,h,motion,reduced);
   const pos=spiritPosition(g),x=pos.x*w,y=pos.y*h,s=u*.101;
   const cx=g.aim.x*w,cy=g.aim.y*h,gravitating=g.cast?.spell==='gravity';
   // Splinters start at visible places in the sand and converge on the aimed ring.
   if(gravitating)gravityWake(c,cx,cy,u,motion,p,reduced);
   const pre=(!g.cast && hand?.open) ? .24 : 0;
   const orbitStrength=Math.max(pre,gravitating?Math.sqrt(p):0);
-  for(let i=0;i<13;i++){
+  const stones=g.kind&&orbitStrength===0?0:13;
+  for(let i=0;i<stones;i++){
     const a=i*2.39996,baseX=nest.x*w+Math.cos(a)*u*(.19+i%3*.04),baseY=nest.y*h+u*.08+Math.sin(a)*u*.103;
     const orbit=a+motion*(1.7+(i%3)*.17),rx=cx+Math.cos(orbit)*u*(.105+.025*(i%2)),ry=cy+Math.sin(orbit)*u*.083;
     const rockX=baseX+(rx-baseX)*orbitStrength,rockY=baseY+(ry-baseY)*orbitStrength;
@@ -253,7 +242,9 @@ export function paintField(c,g,w,h,{live,hover,hand,reduced}) {
     shard(c,rockX,rockY,u*(.009+(i%4)*.0026)*(1+orbitStrength*.98),a+orbitStrength*motion,i%3?green:gold);
   }
   const reveal=g.capture?g.time-g.capture.start:0;
-  if(g.phase!=='caught'){
+  if(g.kind==='home'&&g.capture){
+    whaleReunion(c,g,w,h,reduced);
+  }else if(g.phase!=='caught'&&(g.kind!=='bells'||g.capture)){
     const rise=reveal?Math.min(reveal,.95)*s*.76:0;
     oval(c,x,y+s*.74,s*.81,s*.19,'#354e4b43');
     if(g.covered||g.charredAt!==null)vines(c,nest.x*w,nest.y*h+s*.18,s*.94,g.charredAt===null?null:t-g.charredAt,motion);
@@ -261,7 +252,9 @@ export function paintField(c,g,w,h,{live,hover,hand,reduced}) {
       if(reveal>.42){const fade=clamp((1.48-reveal)/.26,0,1);c.save();c.globalAlpha=fade;}
       if(reveal>.35)light(c,x,y-rise,s*1.65,'#fbfad599','#f7f2b300');
       const squash=reveal && reveal<.37?1-.23*Math.sin(reveal/.37*Math.PI):1;
-      specimen(c,x,y-rise,s*squash,g.index,motion,g.fleeUntil>t||gravitating&&aimedAtTarget(g)?'surprise':'idle',reduced);
+      const sleeping=g.kind==='wicks'&&g.wicks!==3;
+      const mood=sleeping?'sleep':g.fleeUntil>t||gravitating&&aimedAtTarget(g)?'surprise':'idle';
+      specimen(c,x,y-rise,s*squash,g.index,motion,mood,reduced);
       if(reveal>.42)c.restore();
       if(reveal)shellBreak(c,x,y-rise*.36,u,reveal,reduced,g.index);
     }else {
@@ -277,7 +270,7 @@ export function paintField(c,g,w,h,{live,hover,hand,reduced}) {
     ring(c,x,y,r*1.1,r*1.1,'#baf8ff',3,-Math.PI/2,-Math.PI/2+TAU*(g.frozenUntil-t)/freezeSeconds);
   }
   // Drifting motes and a faint ground circle guide the first cast without an overlay.
-  if(g.phase==='roaming'){
+  if(g.phase==='roaming'&&g.kind!=='bells'&&g.kind!=='mirror'){
     for(let i=0;i<(reduced?3:8);i++){
       const a=i*2.4+motion*.32,d=u*(.12+.037*Math.sin(motion*.7+i));
       spark(c,x+Math.cos(a)*d,y+Math.sin(a)*d*.7,u*(.003+.002*(1+Math.sin(motion*2+i))),i%2?'#fff0af':'#eff4c4');
@@ -301,8 +294,9 @@ export function paintField(c,g,w,h,{live,hover,hand,reduced}) {
     light(c,cx,cy,u*.14,'#cdf8ff83','#78a9c800');ring(c,cx,cy,u*.133,u*.133,'#dff7ff',2);
     flake(c,cx,cy,u*(.017+.046*p),'#ecffff');
   }else if(g.cast?.spell==='arc'){
-    const [source]=beacons(g);
-    if(g.cast.connected)lightning(c,{x:source.x*w,y:source.y*h},{x:cx,y:cy},motion*4,u*.0045);
+    const [source,middle]=beacons(g),from=g.cast.via?middle:source;
+    if(g.cast.via)lightning(c,{x:source.x*w,y:source.y*h},{x:middle.x*w,y:middle.y*h},motion*4,u*.0033);
+    if(g.cast.connected)lightning(c,{x:from.x*w,y:from.y*h},{x:cx,y:cy},motion*4,u*.0045);
     ring(c,cx,cy,u*.052,u*.052,atReceiver(g)?'#fff2ac':'#e8d7ff',2);spark(c,cx,cy,u*(.018+.02*p),'#fff2cf');
   }else if(hover && g.phase==='roaming'){
     const col={ember:'#ffd79d',gravity:'#e8ffe4',frost:'#d7f8ff',arc:'#efceff'}[g.spell];
@@ -320,4 +314,7 @@ export function paintField(c,g,w,h,{live,hover,hand,reduced}) {
     fireball(c,tip.x,tip.y,u*.035,motion);
   }
   effects(c,g,w,h,u,reduced);
+  if(live&&hand?.point&&g.phase==='roaming'){
+    const a=hand.point,x=a.x*w,y=a.y*h;ring(c,x,y,7.5,7.5,'#294d59',3);ring(c,x,y,7.5,7.5,'#fce4a4',1.5);oval(c,x,y,2.8,2.8,'#fff1be');
+  }
 }

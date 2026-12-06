@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advance,aimAt,beacons,cancelCast,charge,createEncounter,freezeSeconds,nextUndiscovered,readJournal,releaseCast,setArenaSize,spiritPosition,startCast} from '../src/spirit.mjs';
+import {advance,aimAt,beacons,bellShells,cancelCast,charge,createEncounter,flowerWicks,freezeSeconds,harborLights,nextUndiscovered,readJournal,reflection,releaseCast,setArenaSize,spiritPosition,startCast} from '../src/spirit.mjs';
 import {handPose,previewPoint,SpellHand} from '../src/spirit-gesture.mjs';
 
 function charged(g,spell,point=spiritPosition(g)){
@@ -62,7 +62,8 @@ test('张开的手识别与画面裁切、镜像使用相同坐标',()=>{
 
 test('旧图鉴接续第一个未探索海湾，集齐后可以再访',()=>{
   assert.equal(nextUndiscovered(readJournal('[0,1]')),2);
-  assert.equal(nextUndiscovered(readJournal('[0,1,2,3]')),0);
+  assert.equal(nextUndiscovered(readJournal('[0,1,2,3]')),4);
+  assert.equal(nextUndiscovered(readJournal('[0,1,2,3,4,5,6,7]')),0);
   assert.equal(nextUndiscovered(readJournal('[2]')),0);
 });
 function releaseOnTarget(g,spell){
@@ -96,5 +97,46 @@ test('食指和双指只在相应海湾启用，张掌使用最后一帧有效�
     gesture.sample(pose,200,[spell]);assert.equal(gesture.sample(pose,280,[spell]).kind,'start');
     const next={x:.75,y:.50};gesture.sample({...pose,finger:next,fork:next},350,[spell]);
     assert.deepEqual(hold(gesture,open,400),{kind:'release',point:next,spell});
+  }
+});
+test('三只铜壳的双响线索能走通每个位置，空壳与空放不会授印',()=>{
+  for(const roll of [.05,.5,.99]){
+    const g=createEncounter(4,roll);setArenaSize(g,390,750);const shells=bellShells(g);
+    charged(g,'gravity',shells[(g.variant+1)%3]);assert.equal(releaseCast(g),'hollow');
+    charged(g,'gravity',{x:.98,y:.1});assert.equal(releaseCast(g),'miss');
+    charged(g,'gravity',shells[g.variant]);assert.equal(releaseCast(g),'capture');assert.equal(advance(g,1.5),'stamp');
+  }
+});
+test('花房任意顺序点灯，重复或打空不会点亮另一盏',()=>{
+  for(const order of [[0,1],[1,0]]){
+    const g=createEncounter(5);setArenaSize(g,920,580);const lamps=flowerWicks(g);
+    function ignite(p){charged(g,'ember',p);releaseCast(g);return advance(g,.4);}
+    assert.equal(ignite({x:.04,y:.03}),'flare');assert.equal(releaseOnTarget(g,'gravity'),'coldWicks');
+    assert.equal(ignite(lamps[order[0]]),'kindle');assert.equal(ignite(lamps[order[0]]),'warmWick');
+    assert.equal(releaseOnTarget(g,'gravity'),'coldWicks');assert.equal(ignite(lamps[order[1]]),'awaken');
+    assert.equal(g.spell,'gravity');assert.equal(releaseOnTarget(g,'gravity'),'capture');
+  }
+});
+test('凝霜打到倒影会穿过，真身在两侧都能被冻住，冰融后可重试',()=>{
+  for(const roll of [.04,.55]){
+    const g=createEncounter(6,roll);setArenaSize(g,320,650);
+    charged(g,'frost');aimAt(g,reflection(g));assert.equal(releaseCast(g),'mirage');assert.equal(g.frozenUntil,0);
+    assert.equal(releaseOnTarget(g,'gravity'),'slipped');assert.equal(releaseOnTarget(g,'frost'),'frozen');
+    advance(g,freezeSeconds+.05);assert.equal(releaseOnTarget(g,'frost'),'frozen');assert.equal(releaseOnTarget(g,'gravity'),'capture');
+  }
+});
+test('归航可以一笔或分两次过中灯，取消、跳过和反向不能点亮，幼鲸入港后才留印',()=>{
+  for(const continuous of [false,true]){
+    const g=createEncounter(7);setArenaSize(g,844,390);const [a,b,c]=harborLights(g);
+    function trace(...points){charged(g,'arc',points[0]);for(const point of points.slice(1))aimAt(g,point);return releaseCast(g);}
+    assert.equal(releaseOnTarget(g,'gravity'),'darkHarbor');assert.equal(trace(a,c),'unlinked');
+    assert.equal(trace(c,b),'unlinked');charged(g,'arc',a);aimAt(g,b);cancelCast(g);assert.equal(g.legs,0);
+    if(continuous)assert.equal(trace(a,b,c),'homeLit');
+    else{
+      assert.equal(trace(a,b),'waypoint');assert.equal(g.legs,1);assert.equal(trace(a,c),'unlinked');
+      assert.equal(trace(b,c),'homeLit');
+    }
+    assert.equal(g.legs,2);assert.equal(g.spell,'gravity');assert.equal(releaseOnTarget(g,'gravity'),'capture');
+    assert.equal(advance(g,1.49),null);assert.equal(advance(g,1.23),'stamp');assert.equal(advance(g,4),null);
   }
 });

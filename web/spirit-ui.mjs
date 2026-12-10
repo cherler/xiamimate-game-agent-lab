@@ -1,4 +1,6 @@
 import {runCamera} from './spirit-camera.mjs';
+import {createRealScene} from './spirit-reality.mjs';
+import {stageTransform,toStage} from '../src/spirit-tracking.mjs';
 import cover from '../assets/spirit/cove.webp';
 import {advance,aimAt,aimedAtTarget,atReceiver,cancelCast,charge,createEncounter,encounters,journeys,nextUndiscovered,sealable,spellNames,readJournal,releaseCast,setArenaSize,startCast} from '../src/spirit.mjs';
 import {handPose,previewPoint,SpellHand} from '../src/spirit-gesture.mjs';
@@ -9,14 +11,16 @@ const journalKey='spirit-journal-v1';
 const $=id=>document.getElementById(id);
 const sound=key=>window.dispatchEvent(new CustomEvent('glimmer-effect',{detail:'spirit-'+key}));
 const template='<div class="spirit-field">'+
+  '<video id="spirit-world-video" hidden autoplay muted playsinline webkit-playsinline aria-hidden="true"></video>'+
   '<canvas id="spirit-field" tabindex="0" aria-label="寻灵场地。按住拖动，松手施法。键盘方向键瞄准，空格蓄力，数字键选择下方的法术。"></canvas>'+
+  '<div id="spirit-sight" aria-hidden="true" hidden></div>'+
   '<header class="spirit-head"><div class="spirit-place"><span aria-hidden="true">✦</span><h1 id="spirit-location"></h1></div>'+
-  '<div class="spirit-controls"><div class="spirit-tools"><button id="spirit-camera" aria-pressed="false">开启手势</button><button id="spirit-log" aria-haspopup="dialog">图鉴 <b id="spirit-count"></b></button></div><small id="spirit-camera-status" role="status" hidden></small></div></header>'+
+  '<div class="spirit-controls"><div class="spirit-tools"><button id="spirit-world" aria-pressed="false">实景寻灵</button><button id="spirit-camera" aria-pressed="false">开启手势</button><button id="spirit-log" aria-haspopup="dialog">图鉴 <b id="spirit-count"></b></button></div><small id="spirit-camera-status" role="status" hidden></small></div></header>'+
   '<p id="spirit-arrival" hidden></p>'+
   '<div class="spirit-viewfinder" hidden><video id="spirit-video" muted playsinline aria-label="镜像手势取景"></video><i class="spirit-fingertip" aria-hidden="true" hidden></i></div>'+
   '<aside class="spirit-guide" id="spirit-guide" aria-label="手势示范" hidden><header><strong></strong><button type="button" aria-label="收起手势示范">×</button></header>'+
   '<canvas width="384" height="148" role="img"></canvas><ol aria-hidden="true"><li>张掌</li><li></li><li>张掌施放</li></ol></aside>'+
-  '<div class="spirit-dock"><div class="spirit-prompts"><p id="spirit-hint" role="status"></p><button id="spirit-demo" aria-controls="spirit-guide" aria-expanded="false"><span aria-hidden="true">▷</span> 手势示范</button></div><div class="spirit-spells" role="group" aria-label="选择法术">'+
+  '<div class="spirit-dock"><div class="spirit-prompts"><p id="spirit-hint" role="status"></p><button id="spirit-world-place" hidden></button><button id="spirit-demo" aria-controls="spirit-guide" aria-expanded="false"><span aria-hidden="true">▷</span> 手势示范</button></div><div class="spirit-spells" role="group" aria-label="选择法术">'+
   '<button data-spell="gravity" aria-pressed="true"><i aria-hidden="true">✧</i><span>引星</span><small>聚石</small></button>'+
   '<button data-spell="ember" aria-pressed="false"><i aria-hidden="true">☄</i><span>流火</span><small>破藤</small></button>'+
   '<button data-spell="frost" hidden aria-pressed="false"><i aria-hidden="true">❄</i><span>凝霜</span><small>定身</small></button>'+
@@ -40,6 +44,10 @@ export function openGame(){
   const memory=new Map();let cameraError='',cameraDetail='',castFeedback='',feedbackUntil=0,playAction=null,shoreUrl='',cameraRatio=0;
   const gesture=new SpellHand(),journal=$('spirit-journal'),reduced=matchMedia('(prefers-reduced-motion:reduce)');
   const result=$('spirit-result'),hint=$('spirit-hint'),cameraButton=$('spirit-camera');
+  const worldButton=$('spirit-world'),placeButton=$('spirit-world-place'),sight=$('spirit-sight');
+  let pointerScreen=null;
+  const world=createRealScene($('spirit-world-video'),()=>{stopCast();hover=false;sync();});
+  const center={x:.5,y:.5};
   const obscured=()=>journal.open || document.body.classList.contains('screen-settings-open') || !$('screen-games').hidden;
   function backdrop(){
     const shore=encounters[g.index].shore;
@@ -56,12 +64,21 @@ export function openGame(){
       shoreFile.then(m=>{if(!events.signal.aborted){shoreUrl=m.default;backdrop();}}).catch(()=>{shoreFile=null;});
     }
   }
-  function guideState(){guide.update(g.spell,cameraMode!=='off',g.phase==='roaming');}
+  function guideState(){guide.update(g.spell,cameraMode!=='off',g.phase==='roaming'&&world.mode==='off');}
   function sync(){
     root.dataset.phase=g.phase;root.dataset.covered=String(g.covered);root.dataset.spell=g.spell;
     root.dataset.sealed=String(g.sealed);root.dataset.frozen=String(g.frozenUntil>g.time);root.dataset.encounter=String(g.index+1);
     root.dataset.wicks=String(g.wicks);root.dataset.legs=String(g.legs);
     root.dataset.camera=cameraMode;root.dataset.hand=String(handVisible);
+    root.dataset.world=world.mode;
+    const reality=world.mode!=='off',placing=world.mode==='placing'||world.mode==='lost';
+    worldButton.setAttribute('aria-pressed',String(reality));
+    worldButton.textContent=reality?(world.mode==='permission'?'取消实景':'退出实景'):'实景寻灵';
+    worldButton.disabled=!reality&&g.phase!=='roaming';
+    cameraButton.hidden=reality;
+    sight.hidden=!placing||g.phase!=='roaming';
+    placeButton.hidden=g.phase!=='roaming'||!(placing||world.mode==='tracking'||world.mode==='play');
+    placeButton.textContent=world.mode==='tracking'?'换个落点':world.mode==='play'?'点亮镜头':'在准星处寻灵';
     $('spirit-location').textContent=encounters[g.index].name;$('spirit-count').textContent=stamps.length+'/'+encounters.length;
     for(const b of root.querySelectorAll('[data-spell]')){b.hidden=!encounters[g.index].spells.includes(b.dataset.spell);b.setAttribute('aria-pressed',String(b.dataset.spell===g.spell));}
     guideState();syncCamera();
@@ -76,7 +93,7 @@ export function openGame(){
     cameraButton.textContent=labels[cameraMode];
     viewfinder.hidden=!isOn||cameraMode==='permission';
     if(viewfinder.hidden||!handVisible)fingertip.hidden=true;
-    let text=cameraError;
+    let text=cameraError || (world.mode==='off' ? world.notice : '');
     if(cameraMode==='download')text='下载手势 '+cameraDetail+'%';
     if(cameraMode==='starting')text='正在启动识别';
     if(cameraMode==='compatible')text='正在启用兼容识别';
@@ -92,7 +109,11 @@ export function openGame(){
   }
   function updateHint(){
     let label='';
-    if(lastMessage && g.time<messageUntil)label=lastMessage;
+    if(g.phase==='roaming'&&world.mode==='placing')label=world.notice||'轻点书封或桌面上有花纹的地方';
+    else if(g.phase==='roaming'&&world.mode==='lost')label=world.notice||'落点暂时看不见了，转回原处或轻点新位置';
+    else if(world.mode==='permission')label='允许使用摄像头后即可取景';
+    else if(world.mode==='starting'||world.mode==='play')label=world.mode==='play'?'轻点按钮继续取景':'正在打开镜头';
+    else if(lastMessage && g.time<messageUntil)label=lastMessage;
     else if(g.phase==='revealing')label=g.kind==='home'?'幼鲸正在入港':'灵印正在凝成';
     else if(g.phase==='caught')label='';
     else if(g.cast){
@@ -127,6 +148,7 @@ export function openGame(){
     c.restore();
   }
   function log(){
+    if(world.mode!=='off')world.stop();
     stopCast();
     const pages=journal.querySelector('.spirit-pages');pages.replaceChildren();
     let group;
@@ -183,9 +205,9 @@ export function openGame(){
     if(source!=='hand'){gesture.reset();hand=null;fingertip.hidden=true;}
     sound({gravity:'gather',ember:'ignite',frost:'chill',arc:'spark'}[spell]);sync();
   }
-  function stopCast(){cancelCast(g);owner=null;readySound=false;gesture.reset();hand=null;fingertip.hidden=true;}
+  function stopCast(){cancelCast(g);owner=null;pointerScreen=null;readySound=false;gesture.reset();hand=null;fingertip.hidden=true;}
   function release(source,point){
-    if(owner!==source)return;if(point)aimAt(g,point);owner=null;
+    if(owner!==source)return;if(point)aimAt(g,point);owner=null;pointerScreen=null;
     const event=releaseCast(g);
     if(source==='hand'&&['launch','capture','frozen','waypoint','homeLit','linked'].includes(event))guide.cast();
     finishFx(event);
@@ -195,20 +217,31 @@ export function openGame(){
     stopCast();g.spell=spell;lastMessage='';sync();
   }
   function localPoint(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
+  function scenePoint(point){return toStage(point,world.pose&&stageTransform(world.pose,w,h),w,h);}
+  function canAim(){return world.mode==='off'||world.mode==='tracking';}
   listen(canvas,'pointerdown',e=>{
-    if(e.button!==0||!e.isPrimary || owner!==null)return;e.preventDefault();canvas.focus({preventScroll:true});
-    canvas.setPointerCapture(e.pointerId);hover=true;cast(g.spell,localPoint(e),e.pointerId);
+    if(e.button!==0||!e.isPrimary||owner!==null||obscured())return;e.preventDefault();canvas.focus({preventScroll:true});
+    const point=localPoint(e);
+    if(!canAim()){if(g.phase==='roaming')world.place(point,w,h);return;}
+    canvas.setPointerCapture(e.pointerId);hover=true;cast(g.spell,scenePoint(point),e.pointerId);
+    if(owner===e.pointerId)pointerScreen=point;
   });
   listen(canvas,'pointermove',e=>{
-    if(owner===e.pointerId || owner===null && e.pointerType==='mouse' && !handVisible){hover=true;aimAt(g,localPoint(e));}
+    if(canAim()&&(owner===e.pointerId || owner===null && e.pointerType==='mouse' && !handVisible)){
+      const point=localPoint(e);hover=true;aimAt(g,scenePoint(point));if(owner===e.pointerId)pointerScreen=point;
+    }
   });
   listen(canvas,'pointerup',e=>{
-    const p=localPoint(e);if(owner===e.pointerId && (p.x<0||p.x>1||p.y<0||p.y>1))stopCast();else release(e.pointerId,p);
+    const p=localPoint(e);if(owner===e.pointerId && (p.x<0||p.x>1||p.y<0||p.y>1))stopCast();else release(e.pointerId,scenePoint(p));
     if(e.pointerType!=='mouse')hover=false;
   });
   for(const type of ['pointercancel','lostpointercapture'])listen(canvas,type,e=>{if(owner===e.pointerId)stopCast();});
   listen(canvas,'pointerleave',()=>{if(owner===null&&!handVisible)hover=false;});
   listen(canvas,'keydown',e=>{
+    if(!canAim()){
+      if((e.code==='Space'||e.key==='Enter')&&!e.repeat){e.preventDefault();world.place(center,w,h);}
+      return;
+    }
     const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
     if(arrows[e.key] && (owner===null||owner==='key')){e.preventDefault();const [dx,dy]=arrows[e.key],u=Math.min(w,h);aimAt(g,{x:g.aim.x+dx*.029*u/w,y:g.aim.y+dy*.029*u/h});hover=true;}
     else if(e.code==='Space'){e.preventDefault();if(!e.repeat)cast(g.spell,g.aim,'key');}
@@ -226,6 +259,16 @@ export function openGame(){
     cam?.abort();cam=null;playAction=null;cameraMode='off';cameraDetail='';handVisible=false;lastFrame=0;feedbackUntil=0;
     if(owner==='hand')stopCast();gesture.reset();hand=null;hover=false;guide.cameraOff();sync();
   }
+  listen(worldButton,'click',()=>{
+    if(world.mode!=='off'){world.stop();return;}
+    if(cam)stopCamera();
+    cameraError='';lastMessage='';void world.start();
+  });
+  listen(placeButton,'click',()=>{
+    if(world.mode==='play')world.resume();
+    else if(world.mode==='tracking')world.repin();
+    else world.place(center,w,h);
+  });
   function acceptHand(raw,now,vw,vh){
     lastFrame=now;
     if(obscured() || owner!==null&&owner!=='hand' || g.phase!=='roaming'){gesture.reset();fingertip.hidden=true;return;}
@@ -260,6 +303,7 @@ export function openGame(){
   listen(cameraButton,'click',async()=>{
     if(playAction){const play=playAction;playAction=null;play();return;}
     if(cam){stopCamera();return;}
+    if(world.mode!=='off'||world.notice)world.stop();
     const controller=new AbortController();cam=controller;cameraMode='permission';cameraError='';lastMessage='';sync();
     try{
       await runCamera(video,controller.signal,{
@@ -283,8 +327,10 @@ export function openGame(){
   }
   function tick(now){
     const dt=previousTime?Math.min(.10,(now-previousTime)/1000):0;previousTime=now;
+    world.update(now,w,h);
+    if(pointerScreen&&world.pose)aimAt(g,scenePoint(pointerScreen));
     if(cameraMode==='live'&&feedbackUntil&&g.time>=feedbackUntil){feedbackUntil=0;syncCamera();}
-    if(!obscured()){
+    if(!obscured()&&(canAim()||g.phase!=='roaming')){
       const before=g.time;finishFx(advance(g,dt));
       if(g.kind==='bells'&&g.phase==='roaming'&&Math.floor(before*.56)!==Math.floor(g.time*.56))sound('echo');
       if(g.time>7.5&&!$('spirit-arrival').hidden)$('spirit-arrival').hidden=true;
@@ -295,15 +341,25 @@ export function openGame(){
       if(g.cast && !readySound&&charge(g)>=.68){readySound=true;sound('ready');}
       updateHint();
     }
-    paintField(ctx,g,w,h,{live:cameraMode==='live',hover,hand,reduced:reduced.matches});frame=requestAnimationFrame(tick);
+    const real=world.mode!=='off';
+    if(real)ctx.clearRect(0,0,w,h);
+    if(!real||world.pose){
+      ctx.save();
+      if(world.pose){
+        const t=stageTransform(world.pose,w,h);ctx.translate(t.x,t.y);ctx.scale(t.scale,t.scale);
+      }
+      paintField(ctx,g,w,h,{live:cameraMode==='live'||real,real,hover,hand,reduced:reduced.matches});
+      ctx.restore();
+    }
+    frame=requestAnimationFrame(tick);
   }
-  function suspend(){stopCast();if(cam)stopCamera();previousTime=0;}
-  listen(window,'glimmer-screen-pause',stopCast);
+  function suspend(){stopCast();if(cam)stopCamera();if(world.mode!=='off')world.stop();previousTime=0;}
+  listen(window,'glimmer-screen-pause',()=>{stopCast();if(world.mode!=='off')world.stop();});
   listen(window,'pagehide',suspend);
   listen(window,'blur',()=>{if(owner!==null)stopCast();});
-  listen(document,'visibilitychange',()=>{if(document.hidden){if(cameraMode==='permission'){stopCast();previousTime=0;}else suspend();cancelAnimationFrame(frame);}else{previousTime=0;cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);}});
+  listen(document,'visibilitychange',()=>{if(document.hidden){if(cameraMode==='permission'||world.mode==='permission'){stopCast();previousTime=0;}else suspend();cancelAnimationFrame(frame);}else{previousTime=0;cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);}});
   const observer=new ResizeObserver(resize);observer.observe(canvas);arrive();sync();resize();frame=requestAnimationFrame(tick);
-  session={close(){events.abort();stopCamera();cancelAnimationFrame(frame);observer.disconnect();memory.clear();if(journal.open)journal.close();root.replaceChildren();},playing:()=>g.hasInteracted&&!journal.open&&g.phase!=='caught'};
+  session={close(){events.abort();world.stop();stopCamera();cancelAnimationFrame(frame);observer.disconnect();memory.clear();if(journal.open)journal.close();root.replaceChildren();},playing:()=>g.hasInteracted&&!journal.open&&g.phase!=='caught'};
 }
 export function closeGame(){session?.close();session=null;}
 export const musicActive=()=>!!session?.playing();

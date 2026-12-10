@@ -53,7 +53,7 @@ export function specimen(c,x,y,size,index,t,emotion='idle',reduced=false){
   poly(c,[[-.77,.15],[-.47,.29],[-.10,.61],[-.56,.52]],pal[4]);
   // Two asymmetric rock cheeks frame a recessed, luminous face.
   oval(c,.07,.045,.48,.278,index?'#553c48':'#2f5353',-.055);
-  const shut=emotion==='blink'||(emotion==='idle'&&t%4.7<.13);
+  const shut=emotion==='blink'||(!reduced&&emotion==='idle'&&t%4.7<.13);
   for(const u of [-.15,.27]){
     if(shut)line(c,[[u-.049,.04],[u,.065],[u+.049,.04]],'#fff2b2',.034);
     else{oval(c,u,.019,emotion==='surprise' ? .061:.055,emotion==='surprise' ? .104:.079,'#ffe9a0');oval(c,u-.012,-.011,.017,.021,'#ffffdc');}
@@ -154,16 +154,18 @@ function lightning(c,a,b,t,width){
   }
   line(c,pts,'#695885',width*2.6);line(c,pts,'#cfb3ff',width*1.5);line(c,pts,'#fff5d8',Math.max(1,width*.58));
 }
-function tidalScene(c,g,w,h,u,t){
+function tidalScene(c,g,w,h,u,t,real){
   const chapter=encounters[g.index];if(!chapter.tide||g.kind)return;
   c.save();
-  const grad=c.createLinearGradient(0,0,0,h);
-  grad.addColorStop(0,chapter.beacons?'#24244978':'#2c677140');grad.addColorStop(1,chapter.beacons?'#666a9b52':'#68cdd27a');
-  c.fillStyle=grad;c.fillRect(0,0,w,h);
-  for(let j=0;j<4;j++){
-    const pts=[];
-    for(let i=0;i<=32;i++){const k=i/32;pts.push([k*w,nest.y*h+u*(.115+(j-1)*.062+.018*Math.sin(k*9+j+t*.7))]);}
-    line(c,pts,chapter.beacons?'#ebe0ff5c':'#d7fff2a0',j%2?1.2:2.2);
+  if(!real){
+    const grad=c.createLinearGradient(0,0,0,h);
+    grad.addColorStop(0,chapter.beacons?'#24244978':'#2c677140');grad.addColorStop(1,chapter.beacons?'#666a9b52':'#68cdd27a');
+    c.fillStyle=grad;c.fillRect(0,0,w,h);
+    for(let j=0;j<4;j++){
+      const pts=[];
+      for(let i=0;i<=32;i++){const k=i/32;pts.push([k*w,nest.y*h+u*(.115+(j-1)*.062+.018*Math.sin(k*9+j+t*.7))]);}
+      line(c,pts,chapter.beacons?'#ebe0ff5c':'#d7fff2a0',j%2?1.2:2.2);
+    }
   }
   if(chapter.beacons){
     const lamps=beacons(g).map(p=>({x:p.x*w,y:p.y*h})),done=!g.sealed;
@@ -219,12 +221,14 @@ function effects(c,g,w,h,u,reduced){
   if(!cap)ring(c,x,y,u*(.03+.17*k),u*(.015+.073*k),fire?'#ffe0a8':'#e9fae1',2);
   c.restore();
 }
-export function paintField(c,g,w,h,{live,hover,hand,reduced}) {
+export function paintField(c,g,w,h,{live,hover,hand,reduced,real=false}) {
   const u=Math.min(w,h),t=g.time,motion=reduced?0:t,p=charge(g);
-  c.clearRect(0,0,w,h);
-  if(p){c.fillStyle='rgba(19,38,51,'+p*.19+')';c.fillRect(0,0,w,h);}
-  const edge=c.createLinearGradient(0,h*.68,0,h);edge.addColorStop(0,'#14272b00');edge.addColorStop(1,'#1b303456');c.fillStyle=edge;c.fillRect(0,h*.68,w,h*.32);
-  tidalScene(c,g,w,h,u,motion);
+  if(!real){
+    c.clearRect(0,0,w,h);
+    if(p){c.fillStyle='rgba(19,38,51,'+p*.19+')';c.fillRect(0,0,w,h);}
+    const edge=c.createLinearGradient(0,h*.68,0,h);edge.addColorStop(0,'#14272b00');edge.addColorStop(1,'#1b303456');c.fillStyle=edge;c.fillRect(0,h*.68,w,h*.32);
+  }
+  tidalScene(c,g,w,h,u,motion,real);
   shoreObjects(c,g,w,h,motion,reduced);
   const pos=spiritPosition(g),x=pos.x*w,y=pos.y*h,s=u*.101;
   const cx=g.aim.x*w,cy=g.aim.y*h,gravitating=g.cast?.spell==='gravity';
@@ -232,7 +236,7 @@ export function paintField(c,g,w,h,{live,hover,hand,reduced}) {
   if(gravitating)gravityWake(c,cx,cy,u,motion,p,reduced);
   const pre=(!g.cast && hand?.open) ? .24 : 0;
   const orbitStrength=Math.max(pre,gravitating?Math.sqrt(p):0);
-  const stones=g.kind&&orbitStrength===0?0:13;
+  const stones=(real||g.kind)&&orbitStrength===0?0:13;
   for(let i=0;i<stones;i++){
     const a=i*2.39996,baseX=nest.x*w+Math.cos(a)*u*(.19+i%3*.04),baseY=nest.y*h+u*.08+Math.sin(a)*u*.103;
     const orbit=a+motion*(1.7+(i%3)*.17),rx=cx+Math.cos(orbit)*u*(.105+.025*(i%2)),ry=cy+Math.sin(orbit)*u*.083;
@@ -246,7 +250,10 @@ export function paintField(c,g,w,h,{live,hover,hand,reduced}) {
     whaleReunion(c,g,w,h,reduced);
   }else if(g.phase!=='caught'&&(g.kind!=='bells'||g.capture)){
     const rise=reveal?Math.min(reveal,.95)*s*.76:0;
-    oval(c,x,y+s*.74,s*.81,s*.19,'#354e4b43');
+    if(real){
+      c.save();c.translate(x,y+s*.78);c.scale(1,.24);
+      light(c,0,0,s*1.15,'#17282292','#17282200');c.restore();
+    }else oval(c,x,y+s*.74,s*.81,s*.19,'#354e4b43');
     if(g.covered||g.charredAt!==null)vines(c,nest.x*w,nest.y*h+s*.18,s*.94,g.charredAt===null?null:t-g.charredAt,motion);
     if(!g.covered||g.phase==='revealing'){
       if(reveal>.42){const fade=clamp((1.48-reveal)/.26,0,1);c.save();c.globalAlpha=fade;}

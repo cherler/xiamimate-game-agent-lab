@@ -1,9 +1,9 @@
 import {prepareHandFiles} from './spirit-download.mjs';
 const absolute=path=>new URL(path,document.baseURI).href;
 const aborted=()=>new DOMException('已取消','AbortError');
-const stopTracks=stream=>stream?.getTracks().forEach(track=>track.stop());
+export const stopTracks=stream=>stream?.getTracks().forEach(track=>track.stop());
 
-function bounded(promise,signal,ms,message,onLate){
+export function bounded(promise,signal,ms,message,onLate){
   return new Promise((resolve,reject)=>{
     let finished=false;
     const cancel=()=>finish(reject,aborted());
@@ -69,10 +69,11 @@ function cameraProblem(e){
   };
   return Error(messages[e.name]||'摄像头未能打开，请检查网站权限后重试',{cause:e});
 }
-async function openStream(signal){
+export async function openStream(signal,facing='user'){
   const request=video=>bounded(navigator.mediaDevices.getUserMedia({video,audio:false}),signal,0,'',stopTracks);
   try{
-    return await request({facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}});
+    const rear=facing==='environment';
+    return await request({facingMode:{ideal:facing},width:{ideal:rear?1280:640},height:{ideal:rear?720:480},frameRate:{ideal:24,max:30}});
   }catch(e){
     if(e.name==='OverconstrainedError'||e.name==='TypeError'){
       try{return await request(true);}catch(retry){e=retry;}

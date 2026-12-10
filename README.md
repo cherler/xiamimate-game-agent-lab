@@ -20,7 +20,7 @@
 | 微光泡泡 | 六章共 60 关。竖屏拖动瞄准、松手发射，可借墙反弹。连上三个同色泡泡会消除，失去支撑的泡泡会掉落。通关后分享同题，和朋友比用球数。 |
 | [虾米果摊](https://cherler.github.io/xiamimate-game-agent-lab/#fruit) | 经典快切限时 30 秒，一刀三色加 5 分。鲜榨订单轮换按序入杯和一刀双拼，每交三单获得一波金果连切。两种玩法分别保存纪录。 |
 | [阿米搭搭乐](https://cherler.github.io/xiamimate-game-agent-lab/#build) | 100 关搭积木送信。第 43 关起开放六章外岛邮路，包含岔路回签、限班渡船和双层交叉口。主线可以择港过海、修复盖章后中断的邮路、同步两座转台，或从同一座拱廊的两层往返。第 11、20、32 关另有可选进阶邮单。普通图纸与进阶图纸分别保存，均可分享试送。 |
-| [微光寻灵](https://cherler.github.io/xiamimate-game-agent-lab/#spirit) | 沿八处海岸收集灵印，在「雾海归航」里听回声、点花灯、辨认倒影、引幼鲸入港。场内可看四种法术的手势动画，开启摄像头后右上角显示镜像取景。鼠标与触屏也可按住瞄准、松手施法。离线文件版支持鼠标、触屏和键盘。 |
+| [微光寻灵](https://cherler.github.io/xiamimate-game-agent-lab/#spirit) | 沿八处海岸收集灵印，在「雾海归航」里听回声、点花灯、辨认倒影、引幼鲸入港。手机点「实景寻灵」，把镜头对准书封或桌面花纹，轻点落处，小灵就会在那里活动。按住小灵蓄力，松手施法，收服后记入图鉴。实景画面仅在本机处理。也可开启前置手势，或在海岸用触屏、鼠标和键盘游玩。 |
 
 疾行从晨光车站出发，跑过 2,400 米进入厦门赛段。也可以直接选 [环岛路](https://cherler.github.io/xiamimate-game-agent-lab/#runner?route=huandao)、[海滨栈道](https://cherler.github.io/xiamimate-game-agent-lab/#runner?route=boardwalk)、[林海线](https://cherler.github.io/xiamimate-game-agent-lab/#runner?route=shanhai) 起跑。三个赛段分别围绕连续换道、沿栈道守线和山道折返设计。海岸与步道景观是原创绘制的游戏化取景。参考 [环岛路黄厝段景观](https://news.xmnn.cn/xmxw/202308/t20230831_99341.html) 和 [林海线开放报道](https://news.xmnn.cn/xmxw/202301/t20230108_58165.html)。
 

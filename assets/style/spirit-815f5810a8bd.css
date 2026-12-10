@@ -106,3 +106,17 @@ body.game-screen .spirit-field{height:100%;min-height:0;max-width:none;border:0;
 }
 
 .spirit-field:has(.spirit-guide:not([hidden])) #spirit-arrival{visibility:hidden}
+#spirit-world-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;pointer-events:none}
+#spirit-world[aria-pressed=true]{border-color:#a7edc9;background:#294c42}
+#spirit-world:disabled{opacity:.6;cursor:default}
+#spirit-sight{position:absolute;left:50%;top:50%;width:46px;height:46px;transform:translate(-50%,-50%);border:1.5px solid #fff3ce;border-radius:50%;box-shadow:0 0 0 1px #263b3980,inset 0 0 0 1px #263b395e;pointer-events:none}
+#spirit-sight::before,#spirit-sight::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff3ce;box-shadow:0 1px 3px #253632}
+#spirit-sight::before{width:11px;height:2px}#spirit-sight::after{width:2px;height:11px}
+#spirit-world-place{pointer-events:auto;flex:none;min-height:40px;padding:7px 12px;border:1px solid #dfc591;border-radius:14px;color:#f8e4b7;background:#233b38ed;font-size:13px}
+#spirit:is([data-world=placing],[data-world=lost],[data-world=play],[data-world=starting],[data-world=permission]) .spirit-spells,
+#spirit:not([data-world=off]) #spirit-arrival{display:none}
+@media(max-width:540px){
+  .spirit-controls{max-width:68%}.spirit-tools button{padding-inline:7px;white-space:nowrap}
+  #spirit:not([data-world=off]) .spirit-prompts{flex-wrap:wrap}
+}
+@media(max-width:365px){.spirit-place>span{display:none}.spirit-place h1{font-size:18px}.spirit-tools{gap:3px}.spirit-tools button{padding-inline:5px}}
